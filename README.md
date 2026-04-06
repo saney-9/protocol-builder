@@ -324,7 +324,6 @@ project/
 ├── .dockerignore                       # Docker build exclusions
 ├── pyproject.toml                      # Poetry project config & dependencies
 ├── poetry.lock                         # Locked dependency versions
-├── requirements.txt                    # Legacy pip fallback
 ├── .env.example                        # Environment variable template
 ├── .gitignore
 └── README.md
