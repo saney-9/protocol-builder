@@ -25,6 +25,183 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
+# ── Custom Theme CSS ──────────────────────────────────────────────────────────
+
+THEME_CSS = """
+<style>
+/* === Color Palette === */
+:root {
+    --primary: #1B4F72;
+    --primary-light: #2980B9;
+    --accent: #16A085;
+    --accent-light: #1ABC9C;
+    --warning: #E67E22;
+    --danger: #E74C3C;
+    --success: #27AE60;
+    --bg-dark: #1C2833;
+    --bg-card: #F8F9FA;
+    --text-muted: #7F8C8D;
+}
+
+/* === Sidebar === */
+[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #1C2833 0%, #2C3E50 100%);
+}
+[data-testid="stSidebar"] * {
+    color: #ECF0F1 !important;
+}
+[data-testid="stSidebar"] .stButton > button {
+    background: transparent !important;
+    border: 1px solid rgba(255,255,255,0.15) !important;
+    color: #ECF0F1 !important;
+    border-radius: 8px !important;
+    transition: all 0.2s ease !important;
+    font-weight: 500 !important;
+}
+[data-testid="stSidebar"] .stButton > button:hover {
+    background: rgba(255,255,255,0.1) !important;
+    border-color: #1ABC9C !important;
+}
+[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #1ABC9C, #16A085) !important;
+    border: none !important;
+    color: #fff !important;
+    font-weight: 600 !important;
+}
+
+/* === Header gradient bar === */
+.main-header {
+    background: linear-gradient(135deg, #1B4F72, #2980B9, #1ABC9C);
+    padding: 1.5rem 2rem;
+    border-radius: 12px;
+    margin-bottom: 1.5rem;
+    color: white;
+}
+.main-header h1 { color: white; margin: 0; font-size: 1.6rem; }
+.main-header p { color: rgba(255,255,255,0.85); margin: 0.3rem 0 0 0; font-size: 0.9rem; }
+
+/* === Cards === */
+.metric-card {
+    background: linear-gradient(135deg, #fff, #F8F9FA);
+    border-radius: 12px;
+    padding: 1.2rem 1.4rem;
+    border-left: 4px solid #1B4F72;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+    margin-bottom: 1rem;
+}
+.metric-card.accent { border-left-color: #1ABC9C; }
+.metric-card.warning { border-left-color: #E67E22; }
+.metric-card.danger { border-left-color: #E74C3C; }
+.metric-card.success { border-left-color: #27AE60; }
+.metric-card h3 { margin: 0; font-size: 1.8rem; color: #1B4F72; }
+.metric-card p { margin: 0.2rem 0 0 0; color: #7F8C8D; font-size: 0.85rem; }
+
+/* === Notification badge === */
+.notif-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #E74C3C;
+    color: #fff !important;
+    border-radius: 50%;
+    width: 22px;
+    height: 22px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    margin-left: 6px;
+    vertical-align: middle;
+}
+
+/* === Review status pills === */
+.review-pill {
+    display: inline-block;
+    padding: 3px 12px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+}
+.review-pill.pending { background: #FEF3E2; color: #E67E22; }
+.review-pill.approved { background: #E8F8F0; color: #27AE60; }
+.review-pill.rejected { background: #FDEDEC; color: #E74C3C; }
+
+/* === Step progress bar === */
+.step-progress {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 0.5rem;
+}
+.step-dot {
+    height: 4px;
+    flex: 1;
+    border-radius: 2px;
+    background: rgba(255,255,255,0.2);
+}
+.step-dot.done { background: #1ABC9C; }
+.step-dot.active { background: #E67E22; }
+
+/* === Section header === */
+.section-header {
+    background: linear-gradient(135deg, #F8F9FA, #EBF5FB);
+    border-radius: 10px;
+    padding: 1rem 1.4rem;
+    margin-bottom: 1rem;
+    border-left: 4px solid #2980B9;
+}
+.section-header h2 { margin: 0; color: #1B4F72; font-size: 1.3rem; }
+.section-header p { margin: 0.3rem 0 0 0; color: #5D6D7E; font-size: 0.85rem; }
+
+/* === Study card === */
+.study-card {
+    background: #fff;
+    border: 1px solid #E5E8EB;
+    border-radius: 12px;
+    padding: 1.2rem 1.4rem;
+    margin-bottom: 0.8rem;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.study-card:hover {
+    box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+    border-color: #2980B9;
+}
+
+/* === Main area buttons === */
+.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #1B4F72, #2980B9) !important;
+    border: none !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+}
+.stButton > button[kind="secondary"] {
+    border-color: #2980B9 !important;
+    color: #1B4F72 !important;
+    border-radius: 8px !important;
+}
+
+/* === Login === */
+.login-box {
+    max-width: 440px;
+    margin: 5rem auto;
+    background: #fff;
+    border-radius: 16px;
+    padding: 2.5rem;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+    border-top: 4px solid #1B4F72;
+}
+
+/* === Expander  === */
+.streamlit-expanderHeader {
+    font-weight: 600 !important;
+    color: #1B4F72 !important;
+}
+
+/* === Divider color === */
+hr { border-color: #E5E8EB !important; }
+</style>
+"""
+
+st.markdown(THEME_CSS, unsafe_allow_html=True)
+
 # ── Session State Init ────────────────────────────────────────────────────────
 
 STEPS = [
@@ -40,30 +217,31 @@ STEPS = [
     "Review & Generate",
 ]
 
-if "step" not in st.session_state:
-    st.session_state.step = 0
-if "study_data" not in st.session_state:
-    st.session_state.study_data = {}
-if "generated_protocol" not in st.session_state:
-    st.session_state.generated_protocol = None
-if "validation_report" not in st.session_state:
-    st.session_state.validation_report = None
-if "pdf_bytes" not in st.session_state:
-    st.session_state.pdf_bytes = None
-if "word_bytes" not in st.session_state:
-    st.session_state.word_bytes = None
-if "active_output" not in st.session_state:
-    st.session_state.active_output = None
-if "usdm_json" not in st.session_state:
-    st.session_state.usdm_json = None
-if "auth_token" not in st.session_state:
-    st.session_state.auth_token = None
-if "auth_role" not in st.session_state:
-    st.session_state.auth_role = None
-if "auth_name" not in st.session_state:
-    st.session_state.auth_name = None
-if "page" not in st.session_state:
-    st.session_state.page = "protocol"  # protocol | dashboard | admin | profile | compare
+SECTION_KEYS = [
+    "identification", "rationale", "objectives_and_endpoints", "design",
+    "design", "population", "interventions", "statistical_considerations",
+    "safety", "review",
+]
+
+defaults = {
+    "step": 0,
+    "study_data": {},
+    "generated_protocol": None,
+    "validation_report": None,
+    "pdf_bytes": None,
+    "word_bytes": None,
+    "active_output": None,
+    "usdm_json": None,
+    "auth_token": None,
+    "auth_role": None,
+    "auth_name": None,
+    "auth_email": None,
+    "page": "protocol",
+    "notif_count": 0,
+}
+for k, v in defaults.items():
+    if k not in st.session_state:
+        st.session_state[k] = v
 
 
 # ── Auth Helpers ──────────────────────────────────────────────────────────────
@@ -78,35 +256,56 @@ def auth_headers() -> dict:
     return {"Authorization": f"Bearer {st.session_state.auth_token}"}
 
 def do_logout():
-    st.session_state.auth_token = None
-    st.session_state.auth_role = None
-    st.session_state.auth_name = None
+    for k in ["auth_token", "auth_role", "auth_name", "auth_email"]:
+        st.session_state[k] = None
+
+def _fetch_notif_count():
+    """Fetch notification count for the current user."""
+    if not is_logged_in():
+        return 0
+    try:
+        resp = requests.get(f"{API_BASE}/reviews/notifications/count",
+                            headers=auth_headers(), timeout=5)
+        if resp.status_code == 200:
+            return resp.json().get("count", 0)
+    except Exception:
+        pass
+    return 0
 
 
 # ── Login Page ────────────────────────────────────────────────────────────────
 
 def show_login():
-    st.title("🧬 Clinical Protocol Generator")
-    st.subheader("Login")
-    with st.form("login_form"):
-        email = st.text_input("Email", placeholder="admin@protocol.local")
-        password = st.text_input("Password", type="password")
-        submitted = st.form_submit_button("Login", type="primary", use_container_width=True)
-        if submitted:
-            try:
-                resp = requests.post(f"{API_BASE}/auth/login",
-                                     json={"email": email, "password": password}, timeout=10)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    st.session_state.auth_token = data["access_token"]
-                    st.session_state.auth_role = data["role"]
-                    st.session_state.auth_name = data["full_name"]
-                    st.rerun()
-                else:
-                    st.error("Invalid email or password")
-            except requests.ConnectionError:
-                st.error("Cannot reach the API. Ensure the backend is running.")
-    st.caption("Default: admin@protocol.local / admin123")
+    st.markdown("""
+    <div style="text-align:center; margin-top:3rem; margin-bottom:1rem;">
+        <h1 style="color:#1B4F72; font-size:2.2rem;">🧬 Clinical Protocol Generator</h1>
+        <p style="color:#7F8C8D; font-size:1rem;">ICH M11 · SPIRIT · USDM Compliant</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    col_l, col_m, col_r = st.columns([1, 2, 1])
+    with col_m:
+        with st.form("login_form"):
+            st.markdown("#### Sign In")
+            email = st.text_input("Email", placeholder="admin@protocol.local")
+            password = st.text_input("Password", type="password")
+            submitted = st.form_submit_button("Sign In", type="primary", use_container_width=True)
+            if submitted:
+                try:
+                    resp = requests.post(f"{API_BASE}/auth/login",
+                                         json={"email": email, "password": password}, timeout=10)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        st.session_state.auth_token = data["access_token"]
+                        st.session_state.auth_role = data["role"]
+                        st.session_state.auth_name = data["full_name"]
+                        st.session_state.auth_email = email
+                        st.rerun()
+                    else:
+                        st.error("Invalid email or password")
+                except requests.ConnectionError:
+                    st.error("Cannot reach the API. Ensure the backend is running.")
+        st.caption("Default: admin@protocol.local / admin123")
 
 
 # ── Demo Data ─────────────────────────────────────────────────────────────────
@@ -395,45 +594,97 @@ def _demo_data() -> dict:
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 
 def show_sidebar():
-    with st.sidebar:
-        st.title("🧬 Protocol Generator")
-        st.caption("ICH M11 · SPIRIT · USDM")
+    # Fetch notification count once per render
+    notif_count = _fetch_notif_count()
+    st.session_state.notif_count = notif_count
 
-        # User info
-        st.markdown(f"👤 **{st.session_state.auth_name}**")
-        st.caption(f"Role: {st.session_state.auth_role.replace('_', ' ').title()}")
-        if st.button("Logout", use_container_width=True):
+    with st.sidebar:
+        st.markdown("### 🧬 Protocol Generator")
+        st.caption("ICH M11 · SPIRIT · USDM")
+        st.markdown("---")
+
+        # User info card
+        role_colors = {
+            "admin": "#E74C3C", "medical_writer": "#2980B9",
+            "reviewer": "#E67E22", "viewer": "#7F8C8D",
+        }
+        role_color = role_colors.get(st.session_state.auth_role, "#7F8C8D")
+        st.markdown(f"""
+        <div style="background:rgba(255,255,255,0.05); border-radius:10px; padding:0.8rem 1rem; margin-bottom:0.8rem;">
+            <div style="font-size:1rem; font-weight:600;">👤 {st.session_state.auth_name}</div>
+            <div style="margin-top:4px;">
+                <span style="background:{role_color}; color:#fff; padding:2px 10px; border-radius:12px;
+                             font-size:0.75rem; font-weight:600; text-transform:uppercase;">
+                    {st.session_state.auth_role.replace('_', ' ')}
+                </span>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        if st.button("🚪 Logout", use_container_width=True):
             do_logout()
             st.rerun()
-        st.divider()
 
-        # Navigation pages
-        st.subheader("Navigation")
-        if st.button("📝 Protocol Builder", use_container_width=True,
-                     type="primary" if st.session_state.page == "protocol" else "secondary"):
-            st.session_state.page = "protocol"
-            st.rerun()
-        if st.button("📚 Saved Studies", use_container_width=True,
-                     type="primary" if st.session_state.page == "dashboard" else "secondary"):
-            st.session_state.page = "dashboard"
-            st.rerun()
+        st.markdown("---")
+        st.markdown("**NAVIGATION**")
+
+        # Nav items with icons
+        nav_items = [
+            ("protocol", "📝", "Protocol Builder"),
+            ("dashboard", "📚", "Saved Studies"),
+            ("reviews", "🔍", "Reviews"),
+        ]
+        # Add notification badge to reviews
+        for page_key, icon, label in nav_items:
+            display_label = f"{icon} {label}"
+            if page_key == "reviews" and notif_count > 0:
+                display_label = f"{icon} {label} ({notif_count})"
+            is_active = st.session_state.page == page_key
+            if st.button(display_label, use_container_width=True,
+                         type="primary" if is_active else "secondary",
+                         key=f"nav_{page_key}"):
+                st.session_state.page = page_key
+                st.rerun()
+
         if has_role("admin"):
             if st.button("👥 User Management", use_container_width=True,
                          type="primary" if st.session_state.page == "admin" else "secondary"):
                 st.session_state.page = "admin"
                 st.rerun()
+
         if st.button("🔀 Compare Protocols", use_container_width=True,
                      type="primary" if st.session_state.page == "compare" else "secondary"):
             st.session_state.page = "compare"
             st.rerun()
+
         if st.button("👤 My Profile", use_container_width=True,
                      type="primary" if st.session_state.page == "profile" else "secondary"):
             st.session_state.page = "profile"
             st.rerun()
 
+        # Notification banner
+        if notif_count > 0:
+            st.markdown("---")
+            st.markdown(f"""
+            <div style="background:rgba(231,76,60,0.15); border-radius:10px; padding:0.7rem 1rem;
+                        border-left:3px solid #E74C3C;">
+                <span style="font-size:0.9rem; font-weight:600;">🔔 {notif_count} pending review{'s' if notif_count != 1 else ''}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
+        # Step progress (only on protocol page)
         if st.session_state.page == "protocol":
-            st.divider()
-            st.subheader("Steps")
+            st.markdown("---")
+            st.markdown("**BUILDER STEPS**")
+
+            # Progress bar
+            progress_html = '<div class="step-progress">'
+            for i in range(len(STEPS)):
+                cls = "done" if i < st.session_state.step else ("active" if i == st.session_state.step else "")
+                progress_html += f'<div class="step-dot {cls}"></div>'
+            progress_html += '</div>'
+            st.markdown(progress_html, unsafe_allow_html=True)
+
             for i, step_name in enumerate(STEPS):
                 if i < st.session_state.step:
                     label = f"✅ {step_name}"
@@ -445,7 +696,7 @@ def show_sidebar():
                     st.session_state.step = i
                     st.rerun()
 
-            st.divider()
+            st.markdown("---")
 
             # Demo data loader
             if has_role("admin", "medical_writer"):
@@ -458,14 +709,18 @@ def show_sidebar():
                     st.session_state.step = len(STEPS) - 1
                     st.rerun()
 
-        st.divider()
+        st.markdown("---")
         # API status
         _api_root = API_BASE.rsplit("/api", 1)[0]
         try:
             resp = requests.get(f"{_api_root}/health", timeout=3)
             health = resp.json()
             if health.get("database") == "connected":
-                st.success("API & DB: Connected")
+                st.markdown("""
+                <div style="background:rgba(39,174,96,0.15); border-radius:8px; padding:0.5rem 0.8rem; text-align:center;">
+                    <span style="color:#27AE60; font-weight:600;">● API & DB Connected</span>
+                </div>
+                """, unsafe_allow_html=True)
             else:
                 st.warning("API up, DB disconnected")
         except Exception:
@@ -475,7 +730,13 @@ def show_sidebar():
 # ── Saved Studies Dashboard ───────────────────────────────────────────────────
 
 def show_dashboard():
-    st.title("📚 Saved Studies Dashboard")
+    st.markdown("""
+    <div class="main-header">
+        <h1>📚 Saved Studies Dashboard</h1>
+        <p>Manage, analyze, and load your clinical study protocols</p>
+    </div>
+    """, unsafe_allow_html=True)
+
     try:
         resp = requests.get(f"{API_BASE}/studies/", headers=auth_headers(), timeout=10)
         if resp.status_code == 200:
@@ -484,17 +745,19 @@ def show_dashboard():
                 st.info("No studies saved yet. Go to Protocol Builder to create one.")
                 return
 
-            # Summary metrics
-            mc = st.columns(4)
-            mc[0].metric("Total Studies", len(studies))
+            # Summary metrics with styled cards
             phases = {}
             for s in studies:
                 p = s.get("phase", "Unknown")
                 phases[p] = phases.get(p, 0) + 1
-            mc[1].metric("Phases", ", ".join(phases.keys()))
             sponsors = set(s.get("sponsor", "") for s in studies)
-            mc[2].metric("Sponsors", len(sponsors))
-            mc[3].metric("Latest", studies[0].get("created_at", "")[:10] if studies else "-")
+            latest = studies[0].get("created_at", "")[:10] if studies else "-"
+
+            mc = st.columns(4)
+            mc[0].markdown(f'<div class="metric-card"><h3>{len(studies)}</h3><p>Total Studies</p></div>', unsafe_allow_html=True)
+            mc[1].markdown(f'<div class="metric-card accent"><h3>{len(phases)}</h3><p>Study Phases</p></div>', unsafe_allow_html=True)
+            mc[2].markdown(f'<div class="metric-card warning"><h3>{len(sponsors)}</h3><p>Sponsors</p></div>', unsafe_allow_html=True)
+            mc[3].markdown(f'<div class="metric-card success"><h3>{latest}</h3><p>Latest Study</p></div>', unsafe_allow_html=True)
 
             # ── Analytics Charts ──
             st.divider()
@@ -703,7 +966,13 @@ def _map_study_to_builder(raw: dict) -> dict:
 # ── Admin Page ────────────────────────────────────────────────────────────────
 
 def show_admin():
-    st.title("👥 User Management")
+    st.markdown("""
+    <div class="main-header">
+        <h1>👥 User Management</h1>
+        <p>Create and manage user accounts and roles</p>
+    </div>
+    """, unsafe_allow_html=True)
+
     if not has_role("admin"):
         st.error("Admin access required.")
         return
@@ -809,8 +1078,7 @@ def nav_buttons():
 # ── Step 0: Study Identification ─────────────────────────────────────────────
 
 def step_identification():
-    st.header("1. Study Identification")
-    st.caption("Provide basic identifying information for the clinical study.")
+    st.markdown('<div class="section-header"><h2>1. Study Identification</h2><p>Provide basic identifying information for the clinical study</p></div>', unsafe_allow_html=True)
 
     d = st.session_state.study_data.get("identification", {})
 
@@ -857,8 +1125,7 @@ def step_identification():
 # ── Step 1: Scientific Rationale ─────────────────────────────────────────────
 
 def step_rationale():
-    st.header("2. Scientific Rationale")
-    st.caption("Provide the scientific background and justification for this study.")
+    st.markdown('<div class="section-header"><h2>2. Scientific Rationale</h2><p>Provide the scientific background and justification for this study</p></div>', unsafe_allow_html=True)
 
     d = st.session_state.study_data.get("rationale", {})
 
@@ -896,8 +1163,7 @@ def step_rationale():
 # ── Step 2: Objectives & Endpoints ───────────────────────────────────────────
 
 def step_objectives():
-    st.header("3. Objectives & Endpoints")
-    st.caption("Define what the study aims to achieve and how outcomes will be measured.")
+    st.markdown('<div class="section-header"><h2>3. Objectives & Endpoints</h2><p>Define what the study aims to achieve and how outcomes will be measured</p></div>', unsafe_allow_html=True)
 
     d = st.session_state.study_data.get("objectives_and_endpoints", {})
     existing_objs = d.get("objectives", [])
@@ -975,8 +1241,7 @@ def step_objectives():
 # ── Step 3: Study Design ─────────────────────────────────────────────────────
 
 def step_design():
-    st.header("4. Study Design")
-    st.caption("Define the overall study design, randomization, blinding, and duration.")
+    st.markdown('<div class="section-header"><h2>4. Study Design</h2><p>Define the overall study design, randomization, blinding, and duration</p></div>', unsafe_allow_html=True)
 
     d = st.session_state.study_data.get("design", {})
 
@@ -1071,8 +1336,7 @@ def step_design():
 # ── Step 4: Study Schedule (USDM) ────────────────────────────────────────────
 
 def step_schedule():
-    st.header("5. Study Schedule (USDM)")
-    st.caption("Define study epochs, visits/encounters, and activities per USDM standard.")
+    st.markdown('<div class="section-header"><h2>5. Study Schedule (USDM)</h2><p>Define study epochs, visits/encounters, and activities per USDM standard</p></div>', unsafe_allow_html=True)
 
     d = st.session_state.study_data.get("design", {})
 
@@ -1235,8 +1499,7 @@ def step_schedule():
 # ── Step 5: Study Population ─────────────────────────────────────────────────
 
 def step_population():
-    st.header("6. Study Population")
-    st.caption("Define the target population and eligibility criteria.")
+    st.markdown('<div class="section-header"><h2>6. Study Population</h2><p>Define the target population and eligibility criteria</p></div>', unsafe_allow_html=True)
 
     d = st.session_state.study_data.get("population", {})
 
@@ -1316,8 +1579,7 @@ def step_population():
 # ── Step 5: Interventions ────────────────────────────────────────────────────
 
 def step_interventions():
-    st.header("7. Study Interventions")
-    st.caption("Describe the study intervention(s).")
+    st.markdown('<div class="section-header"><h2>7. Study Interventions</h2><p>Describe the study intervention(s)</p></div>', unsafe_allow_html=True)
 
     existing = st.session_state.study_data.get("interventions", [])
     if "interventions_list" not in st.session_state:
@@ -1378,8 +1640,7 @@ def step_interventions():
 # ── Step 6: Statistical Considerations ───────────────────────────────────────
 
 def step_statistics():
-    st.header("8. Statistical Considerations")
-    st.caption("Define the statistical analysis plan.")
+    st.markdown('<div class="section-header"><h2>8. Statistical Considerations</h2><p>Define the statistical analysis plan</p></div>', unsafe_allow_html=True)
 
     d = st.session_state.study_data.get("statistical_considerations", {})
 
@@ -1427,8 +1688,7 @@ def step_statistics():
 # ── Step 7: Safety Monitoring ────────────────────────────────────────────────
 
 def step_safety():
-    st.header("9. Safety Monitoring")
-    st.caption("Define safety reporting and monitoring plans.")
+    st.markdown('<div class="section-header"><h2>9. Safety Monitoring</h2><p>Define safety reporting and monitoring plans</p></div>', unsafe_allow_html=True)
 
     d = st.session_state.study_data.get("safety", {})
 
@@ -1464,7 +1724,7 @@ def step_safety():
 # ── Step 8: Review & Generate ────────────────────────────────────────────────
 
 def step_review():
-    st.header("10. Review & Generate Protocol")
+    st.markdown('<div class="section-header"><h2>10. Review & Generate Protocol</h2><p>Validate, generate, and export your clinical protocol</p></div>', unsafe_allow_html=True)
 
     sd = st.session_state.study_data
 
@@ -1662,7 +1922,12 @@ def _build_payload(sd: dict) -> dict | None:
 # ── Profile Page ──────────────────────────────────────────────────────────────
 
 def show_profile():
-    st.title("👤 My Profile")
+    st.markdown("""
+    <div class="main-header">
+        <h1>👤 My Profile</h1>
+        <p>Manage your account settings and security</p>
+    </div>
+    """, unsafe_allow_html=True)
 
     # Fetch current user info
     try:
@@ -1735,8 +2000,12 @@ def show_profile():
 # ── Protocol Comparison Page ──────────────────────────────────────────────────
 
 def show_compare():
-    st.title("🔀 Protocol Comparison")
-    st.caption("Compare two saved studies side-by-side to track differences.")
+    st.markdown("""
+    <div class="main-header">
+        <h1>🔀 Protocol Comparison</h1>
+        <p>Compare two saved studies side-by-side to track differences</p>
+    </div>
+    """, unsafe_allow_html=True)
 
     try:
         resp = requests.get(f"{API_BASE}/studies/", headers=auth_headers(), timeout=10)
@@ -1858,6 +2127,256 @@ def _compare_list(title: str, list_a: list, list_b: list):
             st.markdown("_None_")
 
 
+# ── Reviews & Collaboration Page ──────────────────────────────────────────────
+
+def show_reviews():
+    st.markdown("""
+    <div class="main-header">
+        <h1>🔍 Reviews & Collaboration</h1>
+        <p>Manage review assignments, view pending reviews, and approve or reject sections</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    tab_notif, tab_my, tab_assign = st.tabs(["🔔 Pending Reviews", "📋 All My Reviews", "➕ Assign Reviewer"])
+
+    # ── Tab 1: Pending Notifications ──
+    with tab_notif:
+        try:
+            resp = requests.get(f"{API_BASE}/reviews/notifications", headers=auth_headers(), timeout=10)
+            if resp.status_code == 200:
+                notifs = resp.json()
+                if not notifs:
+                    st.info("No pending reviews for you. You're all caught up! 🎉")
+                else:
+                    st.markdown(f"**{len(notifs)} pending review{'s' if len(notifs) != 1 else ''}**")
+                    for n in notifs:
+                        section_display = n["section"].replace("_", " ").title()
+                        field_display = f" → {n['field']}" if n.get("field") else ""
+                        with st.expander(
+                            f"📌 {n['study_title']} — {section_display}{field_display}",
+                            expanded=True,
+                        ):
+                            ic1, ic2 = st.columns([3, 1])
+                            with ic1:
+                                st.markdown(f"**Assigned by:** {n['assigner_name']} ({n['assigned_by']})")
+                                st.markdown(f"**Section:** {section_display}{field_display}")
+                                if n.get("message"):
+                                    st.markdown(f"**Message:** _{n['message']}_")
+                                st.caption(f"Requested: {n['created_at'][:10]}")
+                            with ic2:
+                                st.markdown('<span class="review-pill pending">PENDING</span>',
+                                            unsafe_allow_html=True)
+
+                            # Action buttons
+                            comment = st.text_input("Comment (optional)", key=f"comment_{n['id']}")
+                            ac1, ac2 = st.columns(2)
+                            with ac1:
+                                if st.button("✅ Approve", key=f"approve_{n['id']}",
+                                             type="primary", use_container_width=True):
+                                    payload = {"comment": comment} if comment else {}
+                                    r = requests.post(
+                                        f"{API_BASE}/reviews/{n['id']}/approve",
+                                        json=payload, headers=auth_headers(), timeout=10,
+                                    )
+                                    if r.status_code == 200:
+                                        st.success("Approved!")
+                                        st.rerun()
+                                    else:
+                                        st.error(f"Failed: {r.json().get('detail', r.text)}")
+                            with ac2:
+                                if st.button("❌ Reject", key=f"reject_{n['id']}",
+                                             type="secondary", use_container_width=True):
+                                    payload = {"comment": comment} if comment else {}
+                                    r = requests.post(
+                                        f"{API_BASE}/reviews/{n['id']}/reject",
+                                        json=payload, headers=auth_headers(), timeout=10,
+                                    )
+                                    if r.status_code == 200:
+                                        st.warning("Rejected.")
+                                        st.rerun()
+                                    else:
+                                        st.error(f"Failed: {r.json().get('detail', r.text)}")
+            else:
+                st.error("Failed to load notifications.")
+        except requests.ConnectionError:
+            st.error("Cannot reach the API.")
+
+    # ── Tab 2: All My Reviews (history) ──
+    with tab_my:
+        try:
+            resp = requests.get(f"{API_BASE}/reviews/my-reviews", headers=auth_headers(), timeout=10)
+            if resp.status_code == 200:
+                reviews = resp.json()
+                if not reviews:
+                    st.info("No reviews assigned to you yet.")
+                else:
+                    # Summary
+                    pending = sum(1 for r in reviews if r["status"] == "pending")
+                    approved = sum(1 for r in reviews if r["status"] == "approved")
+                    rejected = sum(1 for r in reviews if r["status"] == "rejected")
+
+                    mc = st.columns(4)
+                    mc[0].markdown(f'<div class="metric-card"><h3>{len(reviews)}</h3><p>Total Reviews</p></div>', unsafe_allow_html=True)
+                    mc[1].markdown(f'<div class="metric-card warning"><h3>{pending}</h3><p>Pending</p></div>', unsafe_allow_html=True)
+                    mc[2].markdown(f'<div class="metric-card success"><h3>{approved}</h3><p>Approved</p></div>', unsafe_allow_html=True)
+                    mc[3].markdown(f'<div class="metric-card danger"><h3>{rejected}</h3><p>Rejected</p></div>', unsafe_allow_html=True)
+
+                    st.divider()
+                    for r in reviews:
+                        status_cls = r["status"]
+                        section_display = r["section"].replace("_", " ").title()
+                        st.markdown(f"""
+                        <div class="study-card">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <div>
+                                    <strong>{r['study_title']}</strong> — {section_display}
+                                    {f" → {r['field']}" if r.get('field') else ""}
+                                    <br><span style="color:#7F8C8D; font-size:0.85rem;">
+                                        By {r['assigner_name']} · {r['created_at'][:10]}
+                                    </span>
+                                </div>
+                                <span class="review-pill {status_cls}">{r['status']}</span>
+                            </div>
+                            {f'<div style="margin-top:0.5rem; color:#5D6D7E; font-size:0.9rem;">💬 {r["comment"]}</div>' if r.get("comment") else ""}
+                        </div>
+                        """, unsafe_allow_html=True)
+            else:
+                st.error("Failed to load reviews.")
+        except requests.ConnectionError:
+            st.error("Cannot reach the API.")
+
+    # ── Tab 3: Assign Reviewer ──
+    with tab_assign:
+        if not has_role("admin", "medical_writer"):
+            st.info("Only admins and medical writers can assign reviewers.")
+            return
+
+        st.markdown("""
+        <div class="section-header">
+            <h2>Assign a Reviewer</h2>
+            <p>Select a study, section, and reviewer to create a review assignment</p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        try:
+            # Load studies and users
+            studies_resp = requests.get(f"{API_BASE}/studies/", headers=auth_headers(), timeout=10)
+            users_resp = requests.get(f"{API_BASE}/auth/users", headers=auth_headers(), timeout=10)
+
+            if studies_resp.status_code != 200:
+                st.error("Failed to load studies.")
+                return
+            studies = studies_resp.json()
+            if not studies:
+                st.info("No studies available. Create a study first.")
+                return
+
+            users = users_resp.json() if users_resp.status_code == 200 else []
+            reviewer_users = [u for u in users if u["role"] in ("reviewer", "medical_writer", "admin")]
+            if not reviewer_users:
+                st.warning("No users with reviewer role found. Create reviewer users first.")
+                return
+
+            study_options = {f"{s['title']} ({s['protocol_id']})": s["id"] for s in studies}
+            reviewer_options = {f"{u['full_name']} ({u['email']})": u["email"] for u in reviewer_users}
+
+            section_options = [
+                "identification", "rationale", "objectives_and_endpoints",
+                "design", "population", "interventions",
+                "statistical_considerations", "safety",
+            ]
+
+            with st.form("assign_review_form"):
+                sel_study = st.selectbox("Study", list(study_options.keys()))
+                sel_section = st.selectbox("Section", section_options,
+                                           format_func=lambda x: x.replace("_", " ").title())
+                sel_field = st.text_input("Specific Field (optional)",
+                                          placeholder="e.g., title, sample_size_justification")
+                sel_reviewer = st.selectbox("Reviewer", list(reviewer_options.keys()))
+                message = st.text_area("Message to Reviewer (optional)",
+                                       placeholder="Please review the study design section for completeness...")
+
+                submitted = st.form_submit_button("Assign Reviewer", type="primary", use_container_width=True)
+                if submitted:
+                    payload = {
+                        "study_id": study_options[sel_study],
+                        "section": sel_section,
+                        "field": sel_field if sel_field else None,
+                        "reviewer_email": reviewer_options[sel_reviewer],
+                        "message": message if message else None,
+                    }
+                    r = requests.post(f"{API_BASE}/reviews/assign", json=payload,
+                                      headers=auth_headers(), timeout=10)
+                    if r.status_code == 201:
+                        st.success(f"Reviewer assigned successfully! They will see this in their notifications.")
+                    else:
+                        st.error(f"Failed: {r.json().get('detail', r.text)}")
+
+            # Show existing reviews for selected study
+            if studies:
+                st.divider()
+                st.markdown("**Existing Reviews for Studies**")
+                for s in studies[:5]:
+                    rev_resp = requests.get(f"{API_BASE}/reviews/study/{s['id']}",
+                                            headers=auth_headers(), timeout=10)
+                    if rev_resp.status_code == 200:
+                        revs = rev_resp.json()
+                        if revs:
+                            with st.expander(f"{s['title']} ({len(revs)} reviews)"):
+                                for rv in revs:
+                                    status_cls = rv["status"]
+                                    st.markdown(f"""
+                                    <div style="display:flex; justify-content:space-between; align-items:center;
+                                                padding:0.5rem 0; border-bottom:1px solid #E5E8EB;">
+                                        <div>
+                                            <strong>{rv['section'].replace('_', ' ').title()}</strong>
+                                            {f" → {rv['field']}" if rv.get('field') else ""}
+                                            — {rv['reviewer_name']} ({rv['assigned_to']})
+                                        </div>
+                                        <span class="review-pill {status_cls}">{rv['status']}</span>
+                                    </div>
+                                    """, unsafe_allow_html=True)
+
+        except requests.ConnectionError:
+            st.error("Cannot reach the API.")
+
+
+# ── Section Review Assignment Helper (used in builder steps) ──────────────────
+
+def _render_section_reviewer_assign(section_key: str, study_id: str | None = None):
+    """Render a compact reviewer assignment widget for a builder section."""
+    if not study_id or not has_role("admin", "medical_writer"):
+        return
+
+    with st.expander("👥 Assign Reviewer for this section", expanded=False):
+        try:
+            users_resp = requests.get(f"{API_BASE}/auth/users", headers=auth_headers(), timeout=5)
+            if users_resp.status_code == 200:
+                users = users_resp.json()
+                reviewer_users = [u for u in users if u["role"] in ("reviewer", "medical_writer", "admin")]
+                if reviewer_users:
+                    reviewer_options = {f"{u['full_name']} ({u['email']})": u["email"] for u in reviewer_users}
+                    sel = st.selectbox("Reviewer", list(reviewer_options.keys()),
+                                       key=f"sec_rev_{section_key}")
+                    msg = st.text_input("Message", key=f"sec_msg_{section_key}",
+                                        placeholder="Optional note for the reviewer...")
+                    if st.button("Assign", key=f"sec_assign_{section_key}", type="primary"):
+                        payload = {
+                            "study_id": study_id,
+                            "section": section_key,
+                            "reviewer_email": reviewer_options[sel],
+                            "message": msg if msg else None,
+                        }
+                        r = requests.post(f"{API_BASE}/reviews/assign", json=payload,
+                                          headers=auth_headers(), timeout=10)
+                        if r.status_code == 201:
+                            st.success("Reviewer assigned!")
+                        else:
+                            st.error(f"Failed: {r.json().get('detail', r.text)}")
+        except Exception:
+            pass
+
+
 # ── Router ────────────────────────────────────────────────────────────────────
 
 STEP_HANDLERS = [
@@ -1890,9 +2409,14 @@ else:
         show_profile()
     elif page == "compare":
         show_compare()
+    elif page == "reviews":
+        show_reviews()
     else:
         # Protocol Builder
-        st.title("Clinical Protocol Generation Tool")
-        st.caption("ICH M11 compliant · SPIRIT validated · USDM graph model")
-        st.divider()
+        st.markdown("""
+        <div class="main-header">
+            <h1>📝 Clinical Protocol Generation Tool</h1>
+            <p>ICH M11 compliant · SPIRIT validated · USDM graph model</p>
+        </div>
+        """, unsafe_allow_html=True)
         STEP_HANDLERS[st.session_state.step]()

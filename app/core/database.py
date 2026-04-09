@@ -72,6 +72,7 @@ def init_database() -> None:
         "CREATE CONSTRAINT version_id IF NOT EXISTS FOR (v:StudyProtocolVersion) REQUIRE v.id IS UNIQUE",
         "CREATE CONSTRAINT user_id IF NOT EXISTS FOR (u:User) REQUIRE u.id IS UNIQUE",
         "CREATE CONSTRAINT user_email IF NOT EXISTS FOR (u:User) REQUIRE u.email IS UNIQUE",
+        "CREATE CONSTRAINT review_id IF NOT EXISTS FOR (r:Review) REQUIRE r.id IS UNIQUE",
     ]
 
     with Neo4jConnection.get_session() as session:
