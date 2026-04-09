@@ -63,7 +63,7 @@ if "auth_role" not in st.session_state:
 if "auth_name" not in st.session_state:
     st.session_state.auth_name = None
 if "page" not in st.session_state:
-    st.session_state.page = "protocol"  # protocol | dashboard | admin
+    st.session_state.page = "protocol"  # protocol | dashboard | admin | profile | compare
 
 
 # ── Auth Helpers ──────────────────────────────────────────────────────────────
@@ -422,6 +422,14 @@ def show_sidebar():
                          type="primary" if st.session_state.page == "admin" else "secondary"):
                 st.session_state.page = "admin"
                 st.rerun()
+        if st.button("🔀 Compare Protocols", use_container_width=True,
+                     type="primary" if st.session_state.page == "compare" else "secondary"):
+            st.session_state.page = "compare"
+            st.rerun()
+        if st.button("👤 My Profile", use_container_width=True,
+                     type="primary" if st.session_state.page == "profile" else "secondary"):
+            st.session_state.page = "profile"
+            st.rerun()
 
         if st.session_state.page == "protocol":
             st.divider()
@@ -469,7 +477,7 @@ def show_sidebar():
 def show_dashboard():
     st.title("📚 Saved Studies Dashboard")
     try:
-        resp = requests.get(f"{API_BASE}/studies/", timeout=10)
+        resp = requests.get(f"{API_BASE}/studies/", headers=auth_headers(), timeout=10)
         if resp.status_code == 200:
             studies = resp.json()
             if not studies:
@@ -487,6 +495,59 @@ def show_dashboard():
             sponsors = set(s.get("sponsor", "") for s in studies)
             mc[2].metric("Sponsors", len(sponsors))
             mc[3].metric("Latest", studies[0].get("created_at", "")[:10] if studies else "-")
+
+            # ── Analytics Charts ──
+            st.divider()
+            st.subheader("📊 Analytics")
+            chart_c1, chart_c2 = st.columns(2)
+
+            with chart_c1:
+                st.markdown("**Studies by Phase**")
+                phase_df = pd.DataFrame(
+                    [{"Phase": k, "Count": v} for k, v in phases.items()]
+                )
+                if not phase_df.empty:
+                    st.bar_chart(phase_df.set_index("Phase"))
+
+            with chart_c2:
+                sponsor_counts = {}
+                for s in studies:
+                    sp = s.get("sponsor", "Unknown")
+                    sponsor_counts[sp] = sponsor_counts.get(sp, 0) + 1
+                st.markdown("**Studies by Sponsor**")
+                sponsor_df = pd.DataFrame(
+                    [{"Sponsor": k, "Count": v} for k, v in sponsor_counts.items()]
+                )
+                if not sponsor_df.empty:
+                    st.bar_chart(sponsor_df.set_index("Sponsor"))
+
+            # Therapeutic area and status breakdown
+            chart_c3, chart_c4 = st.columns(2)
+            with chart_c3:
+                status_counts = {}
+                for s in studies:
+                    ss = s.get("status", "Unknown")
+                    status_counts[ss] = status_counts.get(ss, 0) + 1
+                st.markdown("**Studies by Status**")
+                status_df = pd.DataFrame(
+                    [{"Status": k, "Count": v} for k, v in status_counts.items()]
+                )
+                if not status_df.empty:
+                    st.bar_chart(status_df.set_index("Status"))
+
+            with chart_c4:
+                # Timeline of studies created
+                st.markdown("**Studies Created Over Time**")
+                date_counts = {}
+                for s in studies:
+                    d = s.get("created_at", "")[:10]
+                    if d:
+                        date_counts[d] = date_counts.get(d, 0) + 1
+                if date_counts:
+                    timeline_df = pd.DataFrame(
+                        [{"Date": k, "Count": v} for k, v in sorted(date_counts.items())]
+                    )
+                    st.bar_chart(timeline_df.set_index("Date"))
 
             st.divider()
 
@@ -514,28 +575,129 @@ def show_dashboard():
 
                     bc1, bc2, bc3 = st.columns(3)
                     with bc1:
-                        if st.button("📂 Load", key=f"load_{s['id']}", use_container_width=True):
-                            # Fetch full study and switch to protocol builder
-                            full = requests.get(f"{API_BASE}/studies/{s['id']}", timeout=10)
+                        if st.button("📂 Load into Builder", key=f"load_{s['id']}", use_container_width=True):
+                            full = requests.get(f"{API_BASE}/studies/{s['id']}", headers=auth_headers(), timeout=10)
                             if full.status_code == 200:
-                                st.session_state.study_data = full.json()
+                                raw = full.json()
+                                mapped = _map_study_to_builder(raw)
+                                st.session_state.study_data = mapped
+                                # Reset dynamic lists so they reload from study_data
+                                for key in ["objectives_list", "endpoints_list", "criteria_list",
+                                             "interventions_list", "epochs_list", "cells_list"]:
+                                    st.session_state.pop(key, None)
                                 st.session_state.page = "protocol"
                                 st.session_state.step = 0
                                 st.rerun()
                     with bc2:
                         if st.button("📄 USDM JSON", key=f"usdm_{s['id']}", use_container_width=True):
-                            usdm = requests.get(f"{API_BASE}/protocol/usdm-export/{s['id']}", timeout=10)
+                            usdm = requests.get(f"{API_BASE}/protocol/usdm-export/{s['id']}", headers=auth_headers(), timeout=10)
                             if usdm.status_code == 200:
                                 st.json(usdm.json())
                     with bc3:
                         if has_role("admin"):
                             if st.button("🗑️ Delete", key=f"del_{s['id']}", use_container_width=True):
-                                requests.delete(f"{API_BASE}/studies/{s['id']}", timeout=10)
+                                requests.delete(f"{API_BASE}/studies/{s['id']}", headers=auth_headers(), timeout=10)
                                 st.rerun()
         else:
             st.error("Failed to load studies")
     except requests.ConnectionError:
         st.error("Cannot reach the API.")
+
+
+def _map_study_to_builder(raw: dict) -> dict:
+    """Map a stored study graph dict back into the builder's session format."""
+    return {
+        "identification": {
+            "title": raw.get("title", ""),
+            "short_title": raw.get("short_title", ""),
+            "protocol_id": raw.get("protocol_id", ""),
+            "version": raw.get("version", "1.0"),
+            "version_date": raw.get("version_date", str(date.today())),
+            "sponsor": raw.get("sponsor", ""),
+            "phase": raw.get("phase", "Phase I"),
+            "study_type": raw.get("study_type", "Interventional"),
+            "therapeutic_area": raw.get("therapeutic_area", ""),
+            "indication": raw.get("indication", ""),
+        },
+        "rationale": raw.get("rationale", {}),
+        "objectives_and_endpoints": {
+            "objectives": raw.get("objectives", []),
+            "endpoints": raw.get("endpoints", []),
+        },
+        "design": {
+            "randomization": raw.get("design", {}).get("randomization", "None"),
+            "blinding": raw.get("design", {}).get("blinding", "Open-label"),
+            "allocation_ratio": raw.get("design", {}).get("allocation_ratio"),
+            "number_of_arms": raw.get("design", {}).get("number_of_arms", 2),
+            "study_duration": raw.get("design", {}).get("study_duration", 24),
+            "duration_unit": raw.get("design", {}).get("duration_unit", "Months"),
+            "treatment_duration": raw.get("design", {}).get("treatment_duration"),
+            "treatment_duration_unit": raw.get("design", {}).get("treatment_duration_unit"),
+            "follow_up_duration": raw.get("design", {}).get("follow_up_duration"),
+            "follow_up_duration_unit": raw.get("design", {}).get("follow_up_duration_unit"),
+            "adaptive_design": raw.get("design", {}).get("adaptive_design", False),
+            "adaptive_design_details": raw.get("design", {}).get("adaptive_design_details"),
+            "arms": [
+                {"name": a.get("name", ""), "type": a.get("type", "Experimental"),
+                 "description": a.get("description", ""), "size": a.get("size", 0)}
+                for a in raw.get("arms", [])
+            ],
+            "epochs": [
+                {
+                    "name": ep.get("name", ""),
+                    "type": ep.get("type", "Treatment"),
+                    "order": ep.get("sequence_order", i + 1),
+                    "duration": ep.get("duration", 0),
+                    "duration_unit": ep.get("duration_unit", "Weeks"),
+                    "description": ep.get("description", ""),
+                    "encounters": [
+                        {
+                            "name": enc.get("name", ""),
+                            "description": enc.get("description", ""),
+                            "visit_window": enc.get("visit_window", ""),
+                            "activities": enc.get("activities", []),
+                        }
+                        for enc in ep.get("encounters", [])
+                    ],
+                }
+                for i, ep in enumerate(raw.get("epochs", []))
+            ],
+            "study_cells": raw.get("study_cells", []),
+        },
+        "population": {
+            "target_population_description": raw.get("population", {}).get("target_population_description", ""),
+            "min_age": raw.get("population", {}).get("min_age", 18),
+            "max_age": raw.get("population", {}).get("max_age", 99),
+            "sex": raw.get("population", {}).get("sex", "Both"),
+            "target_sample_size": raw.get("population", {}).get("target_sample_size", 100),
+            "criteria": raw.get("criteria", []),
+        },
+        "interventions": [
+            {
+                "name": iv.get("name", ""), "type": iv.get("type", "Drug"),
+                "description": iv.get("description", ""), "dose": iv.get("dose", ""),
+                "route": iv.get("route", ""), "frequency": iv.get("frequency", ""),
+                "duration": iv.get("duration", ""),
+            }
+            for iv in raw.get("interventions", [])
+        ],
+        "statistical_considerations": {
+            "sample_size_justification": raw.get("statistical_plan", {}).get("sample_size_justification", ""),
+            "primary_analysis_method": raw.get("statistical_plan", {}).get("primary_analysis_method", ""),
+            "significance_level": raw.get("statistical_plan", {}).get("significance_level", 0.05),
+            "power": raw.get("statistical_plan", {}).get("power", 0.8),
+            "interim_analysis": raw.get("statistical_plan", {}).get("interim_analysis", False),
+            "interim_analysis_details": raw.get("statistical_plan", {}).get("interim_analysis_details", ""),
+            "missing_data_handling": raw.get("statistical_plan", {}).get("missing_data_handling", ""),
+        },
+        "safety": {
+            "adverse_event_reporting": raw.get("safety_plan", {}).get("adverse_event_reporting", ""),
+            "serious_adverse_event_process": raw.get("safety_plan", {}).get("serious_adverse_event_process", ""),
+            "data_safety_monitoring_board": raw.get("safety_plan", {}).get("data_safety_monitoring_board", False),
+            "dsmb_details": raw.get("safety_plan", {}).get("dsmb_details", ""),
+            "stopping_rules": raw.get("safety_plan", {}).get("stopping_rules", ""),
+        },
+    }
 
 
 # ── Admin Page ────────────────────────────────────────────────────────────────
@@ -861,10 +1023,47 @@ def step_design():
                 "follow_up_duration_unit": fu_unit if fu_unit else None,
                 "adaptive_design": adaptive,
                 "adaptive_design_details": adaptive_details if adaptive else None,
-                "arms": [],  # simplified for MVP
+                "arms": st.session_state.get("arms_list", []),
             }
             next_step()
             st.rerun()
+
+    # ── Study Arms (outside form for dynamic interaction) ──
+    st.divider()
+    st.subheader("Study Arms")
+    st.caption("Define the treatment arms for this study.")
+
+    existing_arms = d.get("arms", [])
+    if "arms_list" not in st.session_state:
+        st.session_state.arms_list = existing_arms if existing_arms else []
+
+    arm_type_options = ["Experimental", "Active Comparator", "Placebo Comparator",
+                        "Sham Comparator", "No Intervention", "Other"]
+
+    for i, arm in enumerate(st.session_state.arms_list):
+        with st.expander(f"Arm {i + 1}: {arm.get('name', 'New Arm')}", expanded=(i == 0)):
+            ac1, ac2 = st.columns(2)
+            with ac1:
+                st.session_state.arms_list[i]["name"] = st.text_input(
+                    "Arm Name *", value=arm.get("name", ""), key=f"arm_name_{i}")
+                cur_type = arm.get("type", "Experimental")
+                tidx = arm_type_options.index(cur_type) if cur_type in arm_type_options else 0
+                st.session_state.arms_list[i]["type"] = st.selectbox(
+                    "Arm Type *", arm_type_options, index=tidx, key=f"arm_type_{i}")
+            with ac2:
+                st.session_state.arms_list[i]["description"] = st.text_input(
+                    "Description", value=arm.get("description", ""), key=f"arm_desc_{i}")
+                st.session_state.arms_list[i]["size"] = st.number_input(
+                    "Planned Size", min_value=0, value=arm.get("size", 0), key=f"arm_size_{i}")
+            if st.button("🗑️ Remove Arm", key=f"rm_arm_{i}"):
+                st.session_state.arms_list.pop(i)
+                st.rerun()
+
+    if st.button("➕ Add Arm"):
+        st.session_state.arms_list.append(
+            {"name": "", "type": "Experimental", "description": "", "size": 0}
+        )
+        st.rerun()
 
     nav_buttons()
 
@@ -1300,7 +1499,7 @@ def step_review():
             payload = _build_payload(sd)
             if payload:
                 try:
-                    resp = requests.post(f"{API_BASE}/studies/validate", json=payload, timeout=30)
+                    resp = requests.post(f"{API_BASE}/studies/validate", json=payload, headers=auth_headers(), timeout=30)
                     if resp.status_code == 200:
                         st.session_state.validation_report = resp.json()
                         st.session_state.active_output = "validate"
@@ -1314,7 +1513,7 @@ def step_review():
             payload = _build_payload(sd)
             if payload:
                 try:
-                    resp = requests.post(f"{API_BASE}/protocol/generate-from-input", json=payload, timeout=60)
+                    resp = requests.post(f"{API_BASE}/protocol/generate-from-input", json=payload, headers=auth_headers(), timeout=60)
                     if resp.status_code == 200:
                         st.session_state.generated_protocol = resp.json()
                         st.session_state.active_output = "generate"
@@ -1328,7 +1527,7 @@ def step_review():
             payload = _build_payload(sd)
             if payload:
                 try:
-                    resp = requests.post(f"{API_BASE}/protocol/export-from-input", json=payload, timeout=60)
+                    resp = requests.post(f"{API_BASE}/protocol/export-from-input", json=payload, headers=auth_headers(), timeout=60)
                     if resp.status_code == 200:
                         st.session_state.word_bytes = resp.content
                         st.session_state.active_output = "word"
@@ -1342,7 +1541,7 @@ def step_review():
             payload = _build_payload(sd)
             if payload:
                 try:
-                    resp = requests.post(f"{API_BASE}/protocol/pdf-from-input", json=payload, timeout=60)
+                    resp = requests.post(f"{API_BASE}/protocol/pdf-from-input", json=payload, headers=auth_headers(), timeout=60)
                     if resp.status_code == 200:
                         st.session_state.pdf_bytes = resp.content
                         st.session_state.active_output = "pdf"
@@ -1356,7 +1555,7 @@ def step_review():
             payload = _build_payload(sd)
             if payload:
                 try:
-                    resp = requests.post(f"{API_BASE}/protocol/usdm-export-from-input", json=payload, timeout=60)
+                    resp = requests.post(f"{API_BASE}/protocol/usdm-export-from-input", json=payload, headers=auth_headers(), timeout=60)
                     if resp.status_code == 200:
                         st.session_state.usdm_json = resp.json()
                         st.session_state.active_output = "usdm"
@@ -1460,6 +1659,205 @@ def _build_payload(sd: dict) -> dict | None:
     return sd
 
 
+# ── Profile Page ──────────────────────────────────────────────────────────────
+
+def show_profile():
+    st.title("👤 My Profile")
+
+    # Fetch current user info
+    try:
+        resp = requests.get(f"{API_BASE}/auth/me", headers=auth_headers(), timeout=10)
+        if resp.status_code == 200:
+            user = resp.json()
+            st.subheader("Profile Information")
+            st.markdown(f"**Name:** {user['full_name']}")
+            st.markdown(f"**Email:** {user['email']}")
+            st.markdown(f"**Role:** {user['role'].replace('_', ' ').title()}")
+            st.markdown(f"**Joined:** {user['created_at'][:10]}")
+
+            # Update profile
+            st.divider()
+            st.subheader("Update Profile")
+            with st.form("profile_form"):
+                new_name = st.text_input("Full Name", value=user["full_name"])
+                new_email = st.text_input("Email", value=user["email"])
+                submitted = st.form_submit_button("Update Profile", type="primary")
+                if submitted:
+                    payload = {}
+                    if new_name != user["full_name"]:
+                        payload["full_name"] = new_name
+                    if new_email != user["email"]:
+                        payload["email"] = new_email
+                    if payload:
+                        update_resp = requests.put(f"{API_BASE}/auth/profile",
+                                                   json=payload, headers=auth_headers(), timeout=10)
+                        if update_resp.status_code == 200:
+                            updated = update_resp.json()
+                            st.session_state.auth_name = updated["full_name"]
+                            st.success("Profile updated!")
+                            st.rerun()
+                        else:
+                            st.error(f"Failed: {update_resp.json().get('detail', update_resp.text)}")
+                    else:
+                        st.info("No changes detected.")
+
+            # Change password
+            st.divider()
+            st.subheader("Change Password")
+            with st.form("password_form"):
+                cur_pass = st.text_input("Current Password", type="password")
+                new_pass = st.text_input("New Password", type="password")
+                confirm_pass = st.text_input("Confirm New Password", type="password")
+                submitted = st.form_submit_button("Change Password", type="primary")
+                if submitted:
+                    if not cur_pass or not new_pass:
+                        st.error("Please fill in all fields.")
+                    elif new_pass != confirm_pass:
+                        st.error("New passwords do not match.")
+                    elif len(new_pass) < 6:
+                        st.error("Password must be at least 6 characters.")
+                    else:
+                        pw_resp = requests.post(
+                            f"{API_BASE}/auth/change-password",
+                            json={"current_password": cur_pass, "new_password": new_pass},
+                            headers=auth_headers(), timeout=10,
+                        )
+                        if pw_resp.status_code == 200:
+                            st.success("Password changed successfully!")
+                        else:
+                            st.error(f"Failed: {pw_resp.json().get('detail', pw_resp.text)}")
+        else:
+            st.error("Failed to load profile.")
+    except requests.ConnectionError:
+        st.error("Cannot reach the API.")
+
+
+# ── Protocol Comparison Page ──────────────────────────────────────────────────
+
+def show_compare():
+    st.title("🔀 Protocol Comparison")
+    st.caption("Compare two saved studies side-by-side to track differences.")
+
+    try:
+        resp = requests.get(f"{API_BASE}/studies/", headers=auth_headers(), timeout=10)
+        if resp.status_code != 200:
+            st.error("Failed to load studies.")
+            return
+        studies = resp.json()
+        if len(studies) < 2:
+            st.info("You need at least 2 saved studies to compare.")
+            return
+
+        study_options = {f"{s['title']} ({s['protocol_id']})": s["id"] for s in studies}
+        labels = list(study_options.keys())
+
+        col1, col2 = st.columns(2)
+        with col1:
+            sel1 = st.selectbox("Study A", labels, index=0)
+        with col2:
+            sel2 = st.selectbox("Study B", labels, index=min(1, len(labels) - 1))
+
+        if st.button("Compare", type="primary", use_container_width=True):
+            id1 = study_options[sel1]
+            id2 = study_options[sel2]
+
+            r1 = requests.get(f"{API_BASE}/studies/{id1}", headers=auth_headers(), timeout=10)
+            r2 = requests.get(f"{API_BASE}/studies/{id2}", headers=auth_headers(), timeout=10)
+
+            if r1.status_code != 200 or r2.status_code != 200:
+                st.error("Failed to load one or both studies.")
+                return
+
+            s1 = r1.json()
+            s2 = r2.json()
+
+            st.divider()
+
+            # Comparison sections
+            _compare_section("Study Identification", {
+                "Title": (s1.get("title"), s2.get("title")),
+                "Protocol ID": (s1.get("protocol_id"), s2.get("protocol_id")),
+                "Phase": (s1.get("phase"), s2.get("phase")),
+                "Sponsor": (s1.get("sponsor"), s2.get("sponsor")),
+                "Indication": (s1.get("indication"), s2.get("indication")),
+                "Study Type": (s1.get("study_type"), s2.get("study_type")),
+            })
+
+            _compare_section("Study Design", {
+                "Randomization": (s1.get("design", {}).get("randomization"),
+                                  s2.get("design", {}).get("randomization")),
+                "Blinding": (s1.get("design", {}).get("blinding"),
+                             s2.get("design", {}).get("blinding")),
+                "Number of Arms": (s1.get("design", {}).get("number_of_arms"),
+                                   s2.get("design", {}).get("number_of_arms")),
+                "Study Duration": (f"{s1.get('design', {}).get('study_duration', '')} {s1.get('design', {}).get('duration_unit', '')}",
+                                   f"{s2.get('design', {}).get('study_duration', '')} {s2.get('design', {}).get('duration_unit', '')}"),
+            })
+
+            _compare_section("Population", {
+                "Sample Size": (s1.get("population", {}).get("target_sample_size"),
+                                s2.get("population", {}).get("target_sample_size")),
+                "Age Range": (f"{s1.get('population', {}).get('min_age', '')}-{s1.get('population', {}).get('max_age', '')}",
+                              f"{s2.get('population', {}).get('min_age', '')}-{s2.get('population', {}).get('max_age', '')}"),
+                "Sex": (s1.get("population", {}).get("sex"), s2.get("population", {}).get("sex")),
+            })
+
+            _compare_list("Objectives",
+                          [o.get("description", "") for o in s1.get("objectives", [])],
+                          [o.get("description", "") for o in s2.get("objectives", [])])
+
+            _compare_list("Interventions",
+                          [f"{i.get('name', '')} ({i.get('dose', '')})" for i in s1.get("interventions", [])],
+                          [f"{i.get('name', '')} ({i.get('dose', '')})" for i in s2.get("interventions", [])])
+
+            # Safety comparison
+            _compare_section("Safety", {
+                "DSMB": (str(s1.get("safety_plan", {}).get("data_safety_monitoring_board", "")),
+                         str(s2.get("safety_plan", {}).get("data_safety_monitoring_board", ""))),
+                "AE Reporting": (s1.get("safety_plan", {}).get("adverse_event_reporting", "")[:80],
+                                 s2.get("safety_plan", {}).get("adverse_event_reporting", "")[:80]),
+            })
+
+    except requests.ConnectionError:
+        st.error("Cannot reach the API.")
+
+
+def _compare_section(title: str, fields: dict):
+    """Render a comparison section with diff highlighting."""
+    st.subheader(title)
+    for label, (val_a, val_b) in fields.items():
+        a_str = str(val_a) if val_a else "—"
+        b_str = str(val_b) if val_b else "—"
+        changed = a_str != b_str
+        icon = "🔴" if changed else "🟢"
+        col1, col2, col3 = st.columns([2, 4, 4])
+        col1.markdown(f"{icon} **{label}**")
+        col2.markdown(f"**A:** {a_str}")
+        col3.markdown(f"**B:** {b_str}")
+
+
+def _compare_list(title: str, list_a: list, list_b: list):
+    """Compare two lists side-by-side."""
+    st.subheader(title)
+    max_len = max(len(list_a), len(list_b))
+    if max_len == 0:
+        st.info("No items in either study.")
+        return
+    col1, col2 = st.columns(2)
+    with col1:
+        st.markdown("**Study A**")
+        for item in list_a:
+            st.markdown(f"- {item}")
+        if not list_a:
+            st.markdown("_None_")
+    with col2:
+        st.markdown("**Study B**")
+        for item in list_b:
+            st.markdown(f"- {item}")
+        if not list_b:
+            st.markdown("_None_")
+
+
 # ── Router ────────────────────────────────────────────────────────────────────
 
 STEP_HANDLERS = [
@@ -1488,6 +1886,10 @@ else:
         show_dashboard()
     elif page == "admin":
         show_admin()
+    elif page == "profile":
+        show_profile()
+    elif page == "compare":
+        show_compare()
     else:
         # Protocol Builder
         st.title("Clinical Protocol Generation Tool")

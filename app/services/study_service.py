@@ -19,21 +19,21 @@ class StudyService:
 
     # ── Create ────────────────────────────────────────────────────────────
 
-    def create_study(self, study_input: StudyInput) -> str:
+    def create_study(self, study_input: StudyInput, created_by: str = "") -> str:
         """Persist a complete study as a connected graph. Returns the study ID."""
         study_id = str(uuid4())
         now = datetime.now(timezone.utc).isoformat()
 
         with Neo4jConnection.get_session() as session:
             session.execute_write(
-                self._tx_create_study_graph, study_id, now, study_input
+                self._tx_create_study_graph, study_id, now, study_input, created_by
             )
 
-        logger.info(f"Study created: {study_id}")
+        logger.info(f"Study created: {study_id} by {created_by}")
         return study_id
 
     @staticmethod
-    def _tx_create_study_graph(tx, study_id: str, created_at: str, si: StudyInput):
+    def _tx_create_study_graph(tx, study_id: str, created_at: str, si: StudyInput, created_by: str = ""):
         ident = si.identification
         # ── Study node ────────────────────────────────────────────────
         tx.run(
@@ -51,7 +51,8 @@ class StudyService:
                 therapeutic_area: $therapeutic_area,
                 indication: $indication,
                 status: 'Draft',
-                created_at: $created_at
+                created_at: $created_at,
+                created_by: $created_by
             })
             """,
             id=study_id,
@@ -66,6 +67,7 @@ class StudyService:
             therapeutic_area=ident.therapeutic_area,
             indication=ident.indication,
             created_at=created_at,
+            created_by=created_by,
         )
 
         # ── Rationale node ────────────────────────────────────────────
@@ -216,7 +218,7 @@ class StudyService:
         for crit in pop.criteria:
             tx.run(
                 """
-                MATCH (p:Population {id: $pop_id})
+                MATCH (p:StudyPopulation {id: $pop_id})
                 CREATE (c:EligibilityCriterion {
                     id: $id, type: $type,
                     description: $description, category: $category
@@ -540,16 +542,17 @@ class StudyService:
 
         return study
 
-    def list_studies(self) -> list[StudySummary]:
-        """List all studies with summary information."""
+    def list_studies(self, skip: int = 0, limit: int = 50) -> list[StudySummary]:
+        """List all studies with summary information and pagination."""
         with Neo4jConnection.get_session() as session:
-            result = session.execute_read(self._tx_list_studies)
+            result = session.execute_read(self._tx_list_studies, skip, limit)
         return result
 
     @staticmethod
-    def _tx_list_studies(tx) -> list[StudySummary]:
+    def _tx_list_studies(tx, skip: int = 0, limit: int = 50) -> list[StudySummary]:
         records = tx.run(
-            "MATCH (s:Study) RETURN s ORDER BY s.created_at DESC"
+            "MATCH (s:Study) RETURN s ORDER BY s.created_at DESC SKIP $skip LIMIT $limit",
+            skip=skip, limit=limit,
         )
         return [
             StudySummary(

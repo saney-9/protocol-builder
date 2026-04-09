@@ -2,10 +2,11 @@
 
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse, Response
 from loguru import logger
 
+from app.api.routes.auth import get_current_user
 from app.core.exceptions import StudyNotFoundError
 from app.models.protocol import ProtocolDocument
 from app.services.study_service import StudyService
@@ -25,7 +26,7 @@ validation_engine = ValidationEngine()
 
 
 @router.post("/generate/{study_id}", response_model=ProtocolDocument)
-def generate_protocol(study_id: str):
+def generate_protocol(study_id: str, user: dict = Depends(get_current_user)):
     """Generate a protocol document from a saved study."""
     try:
         study_data = study_service.get_study(study_id)
@@ -38,7 +39,7 @@ def generate_protocol(study_id: str):
 
 
 @router.post("/generate-from-input", response_model=ProtocolDocument)
-def generate_protocol_from_input(study_input: StudyInput):
+def generate_protocol_from_input(study_input: StudyInput, user: dict = Depends(get_current_user)):
     """Generate a protocol from input data and save to database."""
     _save_to_db(study_input)
     study_data = _input_to_dict(study_input)
@@ -46,7 +47,7 @@ def generate_protocol_from_input(study_input: StudyInput):
 
 
 @router.post("/export/{study_id}")
-def export_protocol(study_id: str):
+def export_protocol(study_id: str, user: dict = Depends(get_current_user)):
     """Generate and export a protocol as a Word document."""
     try:
         study_data = study_service.get_study(study_id)
@@ -67,7 +68,7 @@ def export_protocol(study_id: str):
 
 
 @router.post("/export-from-input")
-def export_protocol_from_input(study_input: StudyInput):
+def export_protocol_from_input(study_input: StudyInput, user: dict = Depends(get_current_user)):
     """Generate and export a protocol as Word document and save to database."""
     _save_to_db(study_input)
     study_data = _input_to_dict(study_input)
@@ -82,7 +83,7 @@ def export_protocol_from_input(study_input: StudyInput):
 
 
 @router.post("/pdf-from-input")
-def pdf_protocol_from_input(study_input: StudyInput):
+def pdf_protocol_from_input(study_input: StudyInput, user: dict = Depends(get_current_user)):
     """Generate and export a protocol as PDF and save to database."""
     _save_to_db(study_input)
     study_data = _input_to_dict(study_input)
@@ -98,7 +99,7 @@ def pdf_protocol_from_input(study_input: StudyInput):
 
 
 @router.get("/usdm-export/{study_id}")
-def usdm_export(study_id: str):
+def usdm_export(study_id: str, user: dict = Depends(get_current_user)):
     """Export study as USDM-compliant JSON."""
     try:
         study_data = study_service.get_study(study_id)
@@ -141,7 +142,7 @@ def usdm_export(study_id: str):
 
 
 @router.post("/usdm-export-from-input")
-def usdm_export_from_input(study_input: StudyInput):
+def usdm_export_from_input(study_input: StudyInput, user: dict = Depends(get_current_user)):
     """Export input data as USDM-compliant JSON (without needing a saved study)."""
     study_data = _input_to_dict(study_input)
     usdm = {

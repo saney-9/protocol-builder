@@ -5,6 +5,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 from app.services.auth_service import (
     AuthService, RegisterRequest, LoginRequest, UserOut, TokenOut, UserRole,
+    ChangePasswordRequest, UpdateProfileRequest,
 )
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -64,3 +65,25 @@ def me(user: dict = Depends(get_current_user)):
 def list_users(user: dict = Depends(require_role(UserRole.ADMIN))):
     """List all users (admin only)."""
     return auth_service.list_users()
+
+
+@router.post("/change-password")
+def change_password(req: ChangePasswordRequest, user: dict = Depends(get_current_user)):
+    """Change the current user's password."""
+    success = auth_service.change_password(user["sub"], req.current_password, req.new_password)
+    if not success:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
+                            detail="Current password is incorrect")
+    return {"message": "Password changed successfully"}
+
+
+@router.put("/profile", response_model=UserOut)
+def update_profile(req: UpdateProfileRequest, user: dict = Depends(get_current_user)):
+    """Update current user's profile (name, email)."""
+    try:
+        result = auth_service.update_profile(user["sub"], req.full_name, req.email)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return result

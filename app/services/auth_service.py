@@ -58,6 +58,16 @@ class TokenOut(BaseModel):
     full_name: str
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(..., min_length=6)
+
+
+class UpdateProfileRequest(BaseModel):
+    full_name: str | None = None
+    email: str | None = None
+
+
 # ── Service ───────────────────────────────────────────────────────────────────
 
 class AuthService:
@@ -151,3 +161,48 @@ class AuthService:
                 role=UserRole.ADMIN,
             ))
             logger.info("Default admin user seeded: admin@protocol.local / admin123")
+
+    def change_password(self, user_id: str, current_password: str, new_password: str) -> bool:
+        """Change a user's password after verifying the current one."""
+        with Neo4jConnection.get_session() as session:
+            rec = session.run("MATCH (u:User {id: $id}) RETURN u", id=user_id).single()
+            if rec is None:
+                return False
+            user = dict(rec["u"])
+            if not _verify_password(current_password, user["hashed_password"]):
+                return False
+            new_hashed = _hash_password(new_password)
+            session.run(
+                "MATCH (u:User {id: $id}) SET u.hashed_password = $hashed",
+                id=user_id, hashed=new_hashed,
+            )
+        logger.info(f"Password changed for user {user_id}")
+        return True
+
+    def update_profile(self, user_id: str, full_name: str | None, email: str | None) -> UserOut | None:
+        """Update user profile (name and/or email)."""
+        with Neo4jConnection.get_session() as session:
+            rec = session.run("MATCH (u:User {id: $id}) RETURN u", id=user_id).single()
+            if rec is None:
+                return None
+            updates = []
+            params: dict = {"id": user_id}
+            if full_name:
+                updates.append("u.full_name = $full_name")
+                params["full_name"] = full_name
+            if email:
+                # Check email uniqueness
+                existing = session.run(
+                    "MATCH (u:User {email: $email}) WHERE u.id <> $id RETURN u",
+                    email=email, id=user_id,
+                ).single()
+                if existing:
+                    raise ValueError("Email already in use by another user")
+                updates.append("u.email = $email")
+                params["email"] = email
+            if updates:
+                session.run(f"MATCH (u:User {{id: $id}}) SET {', '.join(updates)}", **params)
+            rec = session.run("MATCH (u:User {id: $id}) RETURN u", id=user_id).single()
+            u = dict(rec["u"])
+            return UserOut(id=u["id"], email=u["email"], full_name=u["full_name"],
+                           role=u["role"], created_at=u["created_at"])
