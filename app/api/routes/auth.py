@@ -67,6 +67,12 @@ def list_users(user: dict = Depends(require_role(UserRole.ADMIN))):
     return auth_service.list_users()
 
 
+@router.get("/reviewers", response_model=list[UserOut])
+def list_reviewers(user: dict = Depends(get_current_user)):
+    """List all users available as reviewers (any authenticated user)."""
+    return auth_service.list_users()
+
+
 @router.post("/change-password")
 def change_password(req: ChangePasswordRequest, user: dict = Depends(get_current_user)):
     """Change the current user's password."""
