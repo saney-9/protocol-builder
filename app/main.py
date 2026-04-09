@@ -8,7 +8,8 @@ from loguru import logger
 
 from app.config import settings
 from app.core.database import Neo4jConnection, init_database
-from app.api.routes import study, protocol
+from app.api.routes import study, protocol, auth, ai
+from app.services.auth_service import AuthService
 
 
 @asynccontextmanager
@@ -20,6 +21,8 @@ async def lifespan(app: FastAPI):
     if Neo4jConnection.verify_connectivity():
         init_database()
         logger.info("Database initialization complete")
+        # Seed default admin user
+        AuthService().seed_admin()
     else:
         logger.warning(
             "Neo4j is not available. The API will start but database "
@@ -54,8 +57,10 @@ app.add_middleware(
 )
 
 # Register routes
+app.include_router(auth.router, prefix="/api/v1")
 app.include_router(study.router, prefix="/api/v1")
 app.include_router(protocol.router, prefix="/api/v1")
+app.include_router(ai.router, prefix="/api/v1")
 
 
 @app.get("/", tags=["Health"])

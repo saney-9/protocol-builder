@@ -4,14 +4,17 @@ Provides a guided multi-step form for entering study data, validating
 against SPIRIT checklist, generating protocols, and exporting to Word.
 """
 
+import base64
 import json
+import os
 from datetime import date
 from pathlib import Path
 
+import pandas as pd
 import requests
 import streamlit as st
 
-API_BASE = "http://localhost:8000/api/v1"
+API_BASE = os.environ.get("API_BASE", "http://localhost:8000/api/v1")
 
 # ── Page Config ───────────────────────────────────────────────────────────────
 
@@ -29,6 +32,7 @@ STEPS = [
     "Scientific Rationale",
     "Objectives & Endpoints",
     "Study Design",
+    "Study Schedule (USDM)",
     "Study Population",
     "Interventions",
     "Statistical Considerations",
@@ -44,36 +48,582 @@ if "generated_protocol" not in st.session_state:
     st.session_state.generated_protocol = None
 if "validation_report" not in st.session_state:
     st.session_state.validation_report = None
+if "pdf_bytes" not in st.session_state:
+    st.session_state.pdf_bytes = None
+if "word_bytes" not in st.session_state:
+    st.session_state.word_bytes = None
+if "active_output" not in st.session_state:
+    st.session_state.active_output = None
+if "usdm_json" not in st.session_state:
+    st.session_state.usdm_json = None
+if "auth_token" not in st.session_state:
+    st.session_state.auth_token = None
+if "auth_role" not in st.session_state:
+    st.session_state.auth_role = None
+if "auth_name" not in st.session_state:
+    st.session_state.auth_name = None
+if "page" not in st.session_state:
+    st.session_state.page = "protocol"  # protocol | dashboard | admin
+
+
+# ── Auth Helpers ──────────────────────────────────────────────────────────────
+
+def is_logged_in() -> bool:
+    return st.session_state.auth_token is not None
+
+def has_role(*roles) -> bool:
+    return st.session_state.auth_role in roles
+
+def auth_headers() -> dict:
+    return {"Authorization": f"Bearer {st.session_state.auth_token}"}
+
+def do_logout():
+    st.session_state.auth_token = None
+    st.session_state.auth_role = None
+    st.session_state.auth_name = None
+
+
+# ── Login Page ────────────────────────────────────────────────────────────────
+
+def show_login():
+    st.title("🧬 Clinical Protocol Generator")
+    st.subheader("Login")
+    with st.form("login_form"):
+        email = st.text_input("Email", placeholder="admin@protocol.local")
+        password = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Login", type="primary", use_container_width=True)
+        if submitted:
+            try:
+                resp = requests.post(f"{API_BASE}/auth/login",
+                                     json={"email": email, "password": password}, timeout=10)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    st.session_state.auth_token = data["access_token"]
+                    st.session_state.auth_role = data["role"]
+                    st.session_state.auth_name = data["full_name"]
+                    st.rerun()
+                else:
+                    st.error("Invalid email or password")
+            except requests.ConnectionError:
+                st.error("Cannot reach the API. Ensure the backend is running.")
+    st.caption("Default: admin@protocol.local / admin123")
+
+
+# ── Demo Data ─────────────────────────────────────────────────────────────────
+
+def _demo_data() -> dict:
+    """Return a complete sample study dataset for testing."""
+    return {
+        "identification": {
+            "title": (
+                "A Randomized, Double-Blind, Placebo-Controlled Phase III Study to Evaluate "
+                "the Efficacy and Safety of Vemurafenib in Patients with Previously Untreated "
+                "BRAF V600E Mutation-Positive Non-Small Cell Lung Cancer"
+            ),
+            "short_title": "BEACON-LUNG",
+            "protocol_id": "NOVA-VMB-301",
+            "version": "1.0",
+            "version_date": str(date.today()),
+            "sponsor": "NovaCure Therapeutics Inc.",
+            "phase": "Phase III",
+            "study_type": "Interventional",
+            "therapeutic_area": "Oncology",
+            "indication": "Non-Small Cell Lung Cancer (NSCLC)",
+        },
+        "rationale": {
+            "disease_background": (
+                "Non-small cell lung cancer (NSCLC) accounts for approximately 85% of all lung "
+                "cancers and remains the leading cause of cancer-related mortality worldwide. "
+                "BRAF V600E mutations are found in approximately 2-4% of NSCLC patients and are "
+                "associated with aggressive disease and poor prognosis."
+            ),
+            "current_treatment": (
+                "Current first-line treatment for advanced NSCLC includes platinum-based "
+                "chemotherapy and immune checkpoint inhibitors. For BRAF-mutant NSCLC, "
+                "dabrafenib plus trametinib is the only approved targeted therapy, but "
+                "responses are limited in duration."
+            ),
+            "unmet_need": (
+                "There is a significant unmet need for more effective and durable targeted "
+                "therapies for BRAF V600E-mutant NSCLC, as current options provide limited "
+                "progression-free survival."
+            ),
+            "mechanism_of_action": (
+                "Vemurafenib is a potent, selective inhibitor of the BRAF V600E kinase that "
+                "blocks the RAF/MEK/ERK signaling pathway, inhibiting tumor cell proliferation "
+                "and inducing apoptosis in BRAF V600E-mutant cells."
+            ),
+            "prior_studies_summary": (
+                "Phase I/II data (Study NOVA-VMB-101) demonstrated a confirmed objective "
+                "response rate of 42% and median PFS of 7.3 months in 68 evaluable BRAF "
+                "V600E-positive NSCLC patients, with a manageable safety profile."
+            ),
+            "study_rationale": (
+                "Based on encouraging Phase II efficacy and favorable risk-benefit data, a "
+                "confirmatory Phase III trial is warranted to evaluate vemurafenib versus "
+                "placebo as first-line treatment in BRAF V600E-positive NSCLC patients."
+            ),
+        },
+        "objectives_and_endpoints": {
+            "objectives": [
+                {"type": "Primary", "description": "To evaluate the efficacy of vemurafenib vs placebo in terms of progression-free survival (PFS)"},
+                {"type": "Secondary", "description": "To assess overall survival (OS) in the vemurafenib vs placebo arms"},
+                {"type": "Secondary", "description": "To evaluate objective response rate (ORR) per RECIST v1.1"},
+                {"type": "Exploratory", "description": "To identify predictive biomarkers associated with treatment response"},
+            ],
+            "endpoints": [
+                {"type": "Primary", "description": "Progression-Free Survival (PFS)", "measurement": "RECIST v1.1 by BICR", "timepoint": "From randomization to progression or death"},
+                {"type": "Secondary", "description": "Overall Survival (OS)", "measurement": "Time to death from any cause", "timepoint": "Up to 36 months"},
+                {"type": "Secondary", "description": "Objective Response Rate (ORR)", "measurement": "RECIST v1.1 by investigator", "timepoint": "At Week 8, then every 8 weeks"},
+                {"type": "Safety", "description": "Incidence of treatment-emergent adverse events", "measurement": "CTCAE v5.0", "timepoint": "Continuous through 30 days post-treatment"},
+            ],
+        },
+        "design": {
+            "randomization": "Stratified",
+            "blinding": "Double-blind",
+            "allocation_ratio": "2:1",
+            "number_of_arms": 2,
+            "study_duration": 36,
+            "duration_unit": "Months",
+            "treatment_duration": 12,
+            "treatment_duration_unit": "Months",
+            "follow_up_duration": 24,
+            "follow_up_duration_unit": "Months",
+            "adaptive_design": False,
+            "adaptive_design_details": None,
+            "arms": [
+                {"name": "Vemurafenib", "type": "Experimental", "description": "Vemurafenib 960 mg BID", "size": 300},
+                {"name": "Placebo", "type": "Placebo Comparator", "description": "Matching placebo BID", "size": 150},
+            ],
+            "epochs": [
+                {
+                    "name": "Screening",
+                    "type": "Screening",
+                    "order": 1,
+                    "duration": 4,
+                    "duration_unit": "Weeks",
+                    "description": "Eligibility assessment and baseline evaluations",
+                    "encounters": [
+                        {
+                            "name": "Screening Visit",
+                            "visit_window": "Day -28 to Day -1",
+                            "activities": [
+                                {"name": "Informed Consent", "type": "Informed Consent", "is_conditional": False},
+                                {"name": "Medical History", "type": "Data Collection", "is_conditional": False},
+                                {"name": "Physical Examination", "type": "Physical Examination", "is_conditional": False},
+                                {"name": "Vital Signs", "type": "Vital Signs", "is_conditional": False},
+                                {"name": "12-lead ECG", "type": "ECG", "is_conditional": False},
+                                {"name": "Hematology, Chemistry, Urinalysis", "type": "Laboratory", "is_conditional": False},
+                                {"name": "CT/MRI Tumor Assessment", "type": "Imaging", "is_conditional": False},
+                                {"name": "BRAF V600E Confirmation", "type": "Laboratory", "is_conditional": False},
+                                {"name": "Pregnancy Test", "type": "Laboratory", "is_conditional": True},
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "name": "Treatment",
+                    "type": "Treatment",
+                    "order": 2,
+                    "duration": 12,
+                    "duration_unit": "Months",
+                    "description": "Active treatment period with 28-day cycles",
+                    "encounters": [
+                        {
+                            "name": "Cycle 1 Day 1 (Baseline)",
+                            "visit_window": "Day 1",
+                            "activities": [
+                                {"name": "Randomization", "type": "Randomization", "is_conditional": False},
+                                {"name": "Physical Examination", "type": "Physical Examination", "is_conditional": False},
+                                {"name": "Vital Signs", "type": "Vital Signs", "is_conditional": False},
+                                {"name": "Hematology & Chemistry", "type": "Laboratory", "is_conditional": False},
+                                {"name": "Study Drug Dispensing", "type": "Drug Administration", "is_conditional": False},
+                                {"name": "AE Assessment", "type": "Assessment", "is_conditional": False},
+                            ],
+                        },
+                        {
+                            "name": "Cycle 1 Day 15",
+                            "visit_window": "\u00b13 days",
+                            "activities": [
+                                {"name": "Vital Signs", "type": "Vital Signs", "is_conditional": False},
+                                {"name": "Hematology", "type": "Laboratory", "is_conditional": False},
+                                {"name": "AE Assessment", "type": "Assessment", "is_conditional": False},
+                            ],
+                        },
+                        {
+                            "name": "Subsequent Cycles Day 1",
+                            "visit_window": "\u00b13 days",
+                            "activities": [
+                                {"name": "Physical Examination", "type": "Physical Examination", "is_conditional": False},
+                                {"name": "Vital Signs", "type": "Vital Signs", "is_conditional": False},
+                                {"name": "Hematology & Chemistry", "type": "Laboratory", "is_conditional": False},
+                                {"name": "CT/MRI Tumor Assessment", "type": "Imaging", "is_conditional": True},
+                                {"name": "Study Drug Dispensing", "type": "Drug Administration", "is_conditional": False},
+                                {"name": "AE Assessment", "type": "Assessment", "is_conditional": False},
+                            ],
+                        },
+                    ],
+                },
+                {
+                    "name": "Follow-up",
+                    "type": "Follow-up",
+                    "order": 3,
+                    "duration": 24,
+                    "duration_unit": "Months",
+                    "description": "Long-term survival follow-up after treatment completion",
+                    "encounters": [
+                        {
+                            "name": "End of Treatment Visit",
+                            "visit_window": "Within 7 days of last dose",
+                            "activities": [
+                                {"name": "Physical Examination", "type": "Physical Examination", "is_conditional": False},
+                                {"name": "Vital Signs", "type": "Vital Signs", "is_conditional": False},
+                                {"name": "12-lead ECG", "type": "ECG", "is_conditional": False},
+                                {"name": "Hematology & Chemistry", "type": "Laboratory", "is_conditional": False},
+                                {"name": "CT/MRI Tumor Assessment", "type": "Imaging", "is_conditional": False},
+                                {"name": "AE Assessment", "type": "Assessment", "is_conditional": False},
+                            ],
+                        },
+                        {
+                            "name": "Safety Follow-up",
+                            "visit_window": "30 days post last dose",
+                            "activities": [
+                                {"name": "AE Assessment", "type": "Assessment", "is_conditional": False},
+                                {"name": "Concomitant Medications", "type": "Data Collection", "is_conditional": False},
+                            ],
+                        },
+                        {
+                            "name": "Survival Follow-up (q12w)",
+                            "visit_window": "Every 12 weeks",
+                            "activities": [
+                                {"name": "Survival Status", "type": "Data Collection", "is_conditional": False},
+                                {"name": "Subsequent Anti-cancer Therapy", "type": "Data Collection", "is_conditional": False},
+                            ],
+                        },
+                    ],
+                },
+            ],
+            "study_cells": [
+                {"arm_name": "Vemurafenib", "epoch_name": "Screening", "description": "Standard screening procedures"},
+                {"arm_name": "Vemurafenib", "epoch_name": "Treatment", "description": "Vemurafenib 960 mg BID in 28-day cycles"},
+                {"arm_name": "Vemurafenib", "epoch_name": "Follow-up", "description": "Survival follow-up every 12 weeks"},
+                {"arm_name": "Placebo", "epoch_name": "Screening", "description": "Standard screening procedures"},
+                {"arm_name": "Placebo", "epoch_name": "Treatment", "description": "Matching placebo BID in 28-day cycles"},
+                {"arm_name": "Placebo", "epoch_name": "Follow-up", "description": "Survival follow-up every 12 weeks"},
+            ],
+        },
+        "population": {
+            "target_population_description": (
+                "Adult patients with histologically confirmed BRAF V600E mutation-positive "
+                "advanced (Stage IIIB/IV) NSCLC who have not received prior systemic therapy"
+            ),
+            "min_age": 18,
+            "max_age": 80,
+            "sex": "All",
+            "target_sample_size": 450,
+            "criteria": [
+                {"type": "Inclusion", "description": "Age \u226518 years at screening", "category": "Age"},
+                {"type": "Inclusion", "description": "Histologically confirmed NSCLC with documented BRAF V600E mutation", "category": "Diagnosis"},
+                {"type": "Inclusion", "description": "ECOG performance status 0 or 1", "category": "Performance"},
+                {"type": "Inclusion", "description": "At least one measurable lesion per RECIST v1.1", "category": "Disease"},
+                {"type": "Inclusion", "description": "Adequate organ function (ANC \u22651500/\u00b5L, platelets \u2265100,000/\u00b5L, Hb \u22659 g/dL)", "category": "Lab"},
+                {"type": "Exclusion", "description": "Prior systemic anti-cancer therapy for advanced NSCLC", "category": "Treatment"},
+                {"type": "Exclusion", "description": "Known active brain metastases (treated stable allowed)", "category": "CNS"},
+                {"type": "Exclusion", "description": "Pregnant or breastfeeding women", "category": "Reproductive"},
+            ],
+        },
+        "interventions": [
+            {
+                "name": "Vemurafenib",
+                "type": "Drug",
+                "description": "Vemurafenib 960 mg tablets administered orally twice daily continuously in 28-day cycles",
+                "dose": "960 mg",
+                "route": "Oral",
+                "frequency": "Twice daily",
+                "duration": "12 months or until progression",
+            },
+            {
+                "name": "Placebo",
+                "type": "Drug",
+                "description": "Matching placebo tablets administered orally twice daily continuously in 28-day cycles",
+                "dose": "Matching tablets",
+                "route": "Oral",
+                "frequency": "Twice daily",
+                "duration": "12 months or until progression",
+            },
+        ],
+        "statistical_considerations": {
+            "sample_size_justification": (
+                "A sample size of 450 patients (300 vemurafenib, 150 placebo) provides 90% "
+                "power to detect a hazard ratio of 0.65 for PFS, assuming a median PFS of "
+                "4.5 months in the placebo arm, at a two-sided alpha of 0.05, accounting for "
+                "a 10% dropout rate."
+            ),
+            "primary_analysis_method": "Stratified log-rank test with Cox proportional hazards model",
+            "significance_level": 0.05,
+            "power": 0.90,
+            "interim_analysis": True,
+            "interim_analysis_details": (
+                "One planned interim analysis at 60% of PFS events using the Lan-DeMets "
+                "alpha spending function with O'Brien-Fleming boundaries"
+            ),
+            "missing_data_handling": "Multiple imputation under missing-at-random assumption",
+        },
+        "safety": {
+            "adverse_event_reporting": (
+                "All adverse events will be collected from first dose through 30 days after "
+                "last dose, graded per CTCAE v5.0. All SAEs will be reported within 24 hours "
+                "to the sponsor."
+            ),
+            "serious_adverse_event_process": (
+                "Investigators must report SAEs to the sponsor within 24 hours of awareness. "
+                "The sponsor will report SUSARs to regulatory authorities per local requirements."
+            ),
+            "data_safety_monitoring_board": True,
+            "dsmb_details": (
+                "An independent DSMB of 3 members (2 oncologists, 1 biostatistician) will "
+                "review safety data every 6 months and at the interim analysis."
+            ),
+            "stopping_rules": (
+                "The study may be stopped early for overwhelming efficacy (crossing O'Brien-Fleming "
+                "boundary at interim) or futility (conditional power <10%)."
+            ),
+        },
+    }
 
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 
-with st.sidebar:
-    st.title("🧬 Protocol Generator")
-    st.caption("ICH M11 · SPIRIT · USDM")
-    st.divider()
+def show_sidebar():
+    with st.sidebar:
+        st.title("🧬 Protocol Generator")
+        st.caption("ICH M11 · SPIRIT · USDM")
 
-    st.subheader("Progress")
-    for i, step_name in enumerate(STEPS):
-        if i < st.session_state.step:
-            st.markdown(f"✅ {step_name}")
-        elif i == st.session_state.step:
-            st.markdown(f"▶️ **{step_name}**")
-        else:
-            st.markdown(f"⬜ {step_name}")
+        # User info
+        st.markdown(f"👤 **{st.session_state.auth_name}**")
+        st.caption(f"Role: {st.session_state.auth_role.replace('_', ' ').title()}")
+        if st.button("Logout", use_container_width=True):
+            do_logout()
+            st.rerun()
+        st.divider()
 
-    st.divider()
+        # Navigation pages
+        st.subheader("Navigation")
+        if st.button("📝 Protocol Builder", use_container_width=True,
+                     type="primary" if st.session_state.page == "protocol" else "secondary"):
+            st.session_state.page = "protocol"
+            st.rerun()
+        if st.button("📚 Saved Studies", use_container_width=True,
+                     type="primary" if st.session_state.page == "dashboard" else "secondary"):
+            st.session_state.page = "dashboard"
+            st.rerun()
+        if has_role("admin"):
+            if st.button("👥 User Management", use_container_width=True,
+                         type="primary" if st.session_state.page == "admin" else "secondary"):
+                st.session_state.page = "admin"
+                st.rerun()
 
-    # API status
+        if st.session_state.page == "protocol":
+            st.divider()
+            st.subheader("Steps")
+            for i, step_name in enumerate(STEPS):
+                if i < st.session_state.step:
+                    label = f"✅ {step_name}"
+                elif i == st.session_state.step:
+                    label = f"▶️ **{step_name}**"
+                else:
+                    label = f"⬜ {step_name}"
+                if st.button(label, key=f"nav_{i}", use_container_width=True):
+                    st.session_state.step = i
+                    st.rerun()
+
+            st.divider()
+
+            # Demo data loader
+            if has_role("admin", "medical_writer"):
+                if st.button("🧪 Load Demo Data", use_container_width=True,
+                             help="Fill all sections with sample oncology study data"):
+                    st.session_state.study_data = _demo_data()
+                    for key in ["objectives_list", "endpoints_list", "criteria_list",
+                                 "interventions_list", "epochs_list", "cells_list"]:
+                        st.session_state.pop(key, None)
+                    st.session_state.step = len(STEPS) - 1
+                    st.rerun()
+
+        st.divider()
+        # API status
+        _api_root = API_BASE.rsplit("/api", 1)[0]
+        try:
+            resp = requests.get(f"{_api_root}/health", timeout=3)
+            health = resp.json()
+            if health.get("database") == "connected":
+                st.success("API & DB: Connected")
+            else:
+                st.warning("API up, DB disconnected")
+        except Exception:
+            st.error("API not reachable")
+
+
+# ── Saved Studies Dashboard ───────────────────────────────────────────────────
+
+def show_dashboard():
+    st.title("📚 Saved Studies Dashboard")
     try:
-        resp = requests.get("http://localhost:8000/health", timeout=3)
-        health = resp.json()
-        if health.get("database") == "connected":
-            st.success("API & Database: Connected")
+        resp = requests.get(f"{API_BASE}/studies/", timeout=10)
+        if resp.status_code == 200:
+            studies = resp.json()
+            if not studies:
+                st.info("No studies saved yet. Go to Protocol Builder to create one.")
+                return
+
+            # Summary metrics
+            mc = st.columns(4)
+            mc[0].metric("Total Studies", len(studies))
+            phases = {}
+            for s in studies:
+                p = s.get("phase", "Unknown")
+                phases[p] = phases.get(p, 0) + 1
+            mc[1].metric("Phases", ", ".join(phases.keys()))
+            sponsors = set(s.get("sponsor", "") for s in studies)
+            mc[2].metric("Sponsors", len(sponsors))
+            mc[3].metric("Latest", studies[0].get("created_at", "")[:10] if studies else "-")
+
+            st.divider()
+
+            # Filter
+            fc1, fc2 = st.columns(2)
+            with fc1:
+                filter_phase = st.multiselect("Filter by Phase", list(phases.keys()))
+            with fc2:
+                filter_search = st.text_input("Search by title", "")
+
+            filtered = studies
+            if filter_phase:
+                filtered = [s for s in filtered if s.get("phase") in filter_phase]
+            if filter_search:
+                filtered = [s for s in filtered if filter_search.lower() in s.get("title", "").lower()]
+
+            # Study cards
+            for s in filtered:
+                with st.expander(f"**{s['title']}** — {s['protocol_id']}"):
+                    c1, c2, c3, c4 = st.columns(4)
+                    c1.markdown(f"**Phase:** {s.get('phase', '-')}")
+                    c2.markdown(f"**Sponsor:** {s.get('sponsor', '-')}")
+                    c3.markdown(f"**Status:** {s.get('status', '-')}")
+                    c4.markdown(f"**Created:** {s.get('created_at', '-')[:10]}")
+
+                    bc1, bc2, bc3 = st.columns(3)
+                    with bc1:
+                        if st.button("📂 Load", key=f"load_{s['id']}", use_container_width=True):
+                            # Fetch full study and switch to protocol builder
+                            full = requests.get(f"{API_BASE}/studies/{s['id']}", timeout=10)
+                            if full.status_code == 200:
+                                st.session_state.study_data = full.json()
+                                st.session_state.page = "protocol"
+                                st.session_state.step = 0
+                                st.rerun()
+                    with bc2:
+                        if st.button("📄 USDM JSON", key=f"usdm_{s['id']}", use_container_width=True):
+                            usdm = requests.get(f"{API_BASE}/protocol/usdm-export/{s['id']}", timeout=10)
+                            if usdm.status_code == 200:
+                                st.json(usdm.json())
+                    with bc3:
+                        if has_role("admin"):
+                            if st.button("🗑️ Delete", key=f"del_{s['id']}", use_container_width=True):
+                                requests.delete(f"{API_BASE}/studies/{s['id']}", timeout=10)
+                                st.rerun()
         else:
-            st.warning("API up, Database disconnected")
-    except Exception:
-        st.error("API not reachable (start the backend)")
+            st.error("Failed to load studies")
+    except requests.ConnectionError:
+        st.error("Cannot reach the API.")
+
+
+# ── Admin Page ────────────────────────────────────────────────────────────────
+
+def show_admin():
+    st.title("👥 User Management")
+    if not has_role("admin"):
+        st.error("Admin access required.")
+        return
+
+    # List users
+    try:
+        resp = requests.get(f"{API_BASE}/auth/users", headers=auth_headers(), timeout=10)
+        if resp.status_code == 200:
+            users = resp.json()
+            st.subheader(f"Users ({len(users)})")
+            for u in users:
+                st.markdown(
+                    f"- **{u['full_name']}** ({u['email']}) — "
+                    f"`{u['role']}` — Created: {u['created_at'][:10]}"
+                )
+        else:
+            st.error("Failed to load users")
+    except requests.ConnectionError:
+        st.error("Cannot reach the API.")
+
+    st.divider()
+    st.subheader("Register New User")
+    with st.form("register_form"):
+        r_name = st.text_input("Full Name")
+        r_email = st.text_input("Email")
+        r_pass = st.text_input("Password", type="password")
+        r_role = st.selectbox("Role", ["viewer", "reviewer", "medical_writer", "admin"])
+        submitted = st.form_submit_button("Register User", type="primary")
+        if submitted and r_name and r_email and r_pass:
+            try:
+                resp = requests.post(
+                    f"{API_BASE}/auth/register",
+                    json={"email": r_email, "full_name": r_name, "password": r_pass, "role": r_role},
+                    headers=auth_headers(), timeout=10)
+                if resp.status_code == 200:
+                    st.success(f"User {r_email} created!")
+                    st.rerun()
+                else:
+                    st.error(f"Failed: {resp.json().get('detail', resp.text)}")
+            except requests.ConnectionError:
+                st.error("Cannot reach the API.")
+
+
+# ── Visual Schedule of Activities (SOA) ──────────────────────────────────────
+
+def render_soa_grid():
+    """Render a visual SOA grid from epoch/encounter/activity data."""
+    design = st.session_state.study_data.get("design", {})
+    epochs = design.get("epochs", [])
+    if not epochs:
+        st.info("No epochs defined. Add epochs in the Study Schedule step to see the SOA grid.")
+        return
+
+    # Collect all unique activities and encounters
+    all_activities = []
+    all_encounters = []
+    for epoch in sorted(epochs, key=lambda e: e.get("order", 0)):
+        for enc in epoch.get("encounters", []):
+            col_label = f"{epoch['name']}\n{enc['name']}"
+            all_encounters.append(col_label)
+            for act in enc.get("activities", []):
+                if act["name"] not in all_activities:
+                    all_activities.append(act["name"])
+
+    if not all_activities or not all_encounters:
+        st.info("Add encounters and activities to see the SOA grid.")
+        return
+
+    # Build matrix
+    matrix = {act: {} for act in all_activities}
+    for epoch in sorted(epochs, key=lambda e: e.get("order", 0)):
+        for enc in epoch.get("encounters", []):
+            col_label = f"{epoch['name']}\n{enc['name']}"
+            for act in enc.get("activities", []):
+                matrix[act["name"]][col_label] = "✓" if not act.get("is_conditional") else "○"
+
+    # Convert to DataFrame
+    df = pd.DataFrame(matrix).T
+    df = df.reindex(columns=all_encounters, fill_value="")
+    df.index.name = "Activity"
+
+    st.dataframe(df, use_container_width=True, height=min(len(all_activities) * 40 + 50, 600))
 
 
 # ── Navigation Helpers ────────────────────────────────────────────────────────
@@ -138,6 +688,8 @@ def step_identification():
                 }
                 next_step()
                 st.rerun()
+
+    nav_buttons()
 
 
 # ── Step 1: Scientific Rationale ─────────────────────────────────────────────
@@ -317,10 +869,174 @@ def step_design():
     nav_buttons()
 
 
-# ── Step 4: Study Population ─────────────────────────────────────────────────
+# ── Step 4: Study Schedule (USDM) ────────────────────────────────────────────
+
+def step_schedule():
+    st.header("5. Study Schedule (USDM)")
+    st.caption("Define study epochs, visits/encounters, and activities per USDM standard.")
+
+    d = st.session_state.study_data.get("design", {})
+
+    if "epochs_list" not in st.session_state:
+        existing = d.get("epochs", [])
+        st.session_state.epochs_list = existing if existing else []
+
+    if "cells_list" not in st.session_state:
+        existing = d.get("study_cells", [])
+        st.session_state.cells_list = existing if existing else []
+
+    # ── Epochs ──
+    st.subheader("Study Epochs")
+    st.caption("Epochs are major study phases (e.g. Screening, Treatment, Follow-up).")
+
+    epoch_types = ["Screening", "Run-in", "Treatment", "Follow-up", "Washout"]
+    dur_units = ["Days", "Weeks", "Months", "Years"]
+
+    for i, ep in enumerate(st.session_state.epochs_list):
+        with st.expander(f"Epoch {i + 1}: {ep.get('name', 'New Epoch')}", expanded=(i == 0)):
+            c1, c2, c3 = st.columns([3, 2, 2])
+            with c1:
+                st.session_state.epochs_list[i]["name"] = st.text_input(
+                    "Epoch Name", value=ep.get("name", ""), key=f"ep_name_{i}")
+            with c2:
+                cur_type = ep.get("type", "Screening")
+                idx = epoch_types.index(cur_type) if cur_type in epoch_types else 0
+                st.session_state.epochs_list[i]["type"] = st.selectbox(
+                    "Type", epoch_types, index=idx, key=f"ep_type_{i}")
+            with c3:
+                st.session_state.epochs_list[i]["order"] = st.number_input(
+                    "Order", min_value=1, value=ep.get("order", i + 1), key=f"ep_order_{i}")
+
+            c4, c5 = st.columns(2)
+            with c4:
+                st.session_state.epochs_list[i]["duration"] = st.number_input(
+                    "Duration", min_value=0, value=ep.get("duration", 0), key=f"ep_dur_{i}")
+            with c5:
+                cur_u = ep.get("duration_unit", "Weeks")
+                uidx = dur_units.index(cur_u) if cur_u in dur_units else 1
+                st.session_state.epochs_list[i]["duration_unit"] = st.selectbox(
+                    "Unit", dur_units, index=uidx, key=f"ep_duru_{i}")
+
+            st.session_state.epochs_list[i]["description"] = st.text_input(
+                "Description", value=ep.get("description", ""), key=f"ep_desc_{i}")
+
+            # ── Encounters within this epoch ──
+            st.markdown("**Visits / Encounters**")
+            if "encounters" not in st.session_state.epochs_list[i]:
+                st.session_state.epochs_list[i]["encounters"] = []
+
+            encounters = st.session_state.epochs_list[i]["encounters"]
+            for j, enc in enumerate(encounters):
+                ec1, ec2, ec3 = st.columns([3, 3, 1])
+                with ec1:
+                    encounters[j]["name"] = st.text_input(
+                        "Visit Name", value=enc.get("name", ""), key=f"enc_name_{i}_{j}")
+                with ec2:
+                    encounters[j]["visit_window"] = st.text_input(
+                        "Window", value=enc.get("visit_window", ""), key=f"enc_win_{i}_{j}",
+                        placeholder="e.g. ±3 days")
+                with ec3:
+                    if st.button("🗑️", key=f"del_enc_{i}_{j}"):
+                        encounters.pop(j)
+                        st.rerun()
+
+                # Activities within this encounter
+                if "activities" not in encounters[j]:
+                    encounters[j]["activities"] = []
+                acts = encounters[j]["activities"]
+                act_types = [
+                    "Informed Consent", "Physical Examination", "Vital Signs", "ECG",
+                    "Laboratory", "Imaging", "Assessment", "Questionnaire",
+                    "Drug Administration", "Procedure", "Randomization", "Data Collection",
+                ]
+                for k, act in enumerate(acts):
+                    ac1, ac2, ac3 = st.columns([3, 3, 1])
+                    with ac1:
+                        acts[k]["name"] = st.text_input(
+                            "Activity", value=act.get("name", ""), key=f"act_name_{i}_{j}_{k}")
+                    with ac2:
+                        cur_at = act.get("type", "Procedure")
+                        atidx = act_types.index(cur_at) if cur_at in act_types else 0
+                        acts[k]["type"] = st.selectbox(
+                            "Type", act_types, index=atidx, key=f"act_type_{i}_{j}_{k}")
+                    with ac3:
+                        if st.button("✖", key=f"del_act_{i}_{j}_{k}"):
+                            acts.pop(k)
+                            st.rerun()
+
+                if st.button(f"+ Activity", key=f"add_act_{i}_{j}"):
+                    encounters[j]["activities"].append({"name": "", "type": "Procedure", "is_conditional": False})
+                    st.rerun()
+
+            if st.button(f"+ Add Visit to {ep.get('name', 'Epoch')}", key=f"add_enc_{i}"):
+                encounters.append({"name": "", "visit_window": "", "activities": []})
+                st.rerun()
+
+            if st.button(f"Remove Epoch", key=f"del_ep_{i}", type="secondary"):
+                st.session_state.epochs_list.pop(i)
+                st.rerun()
+
+    if st.button("+ Add Epoch", type="secondary"):
+        st.session_state.epochs_list.append({
+            "name": "", "type": "Screening", "order": len(st.session_state.epochs_list) + 1,
+            "duration": 0, "duration_unit": "Weeks", "description": "", "encounters": [],
+        })
+        st.rerun()
+
+    # ── Study Cells (Arm × Epoch) ──
+    st.divider()
+    st.subheader("Study Design Matrix (Arm × Epoch)")
+    st.caption("Define what happens at the intersection of each arm and epoch.")
+
+    arms = d.get("arms", [])
+    arm_names = [a.get("name", f"Arm {i+1}") for i, a in enumerate(arms)]
+    epoch_names = [e.get("name", f"Epoch {i+1}") for i, e in enumerate(st.session_state.epochs_list) if e.get("name")]
+
+    if arm_names and epoch_names:
+        for i, cell in enumerate(st.session_state.cells_list):
+            cc1, cc2, cc3, cc4 = st.columns([2, 2, 4, 1])
+            with cc1:
+                cur_arm = cell.get("arm_name", arm_names[0])
+                aidx = arm_names.index(cur_arm) if cur_arm in arm_names else 0
+                st.session_state.cells_list[i]["arm_name"] = st.selectbox(
+                    "Arm", arm_names, index=aidx, key=f"cell_arm_{i}")
+            with cc2:
+                cur_ep = cell.get("epoch_name", epoch_names[0])
+                eidx = epoch_names.index(cur_ep) if cur_ep in epoch_names else 0
+                st.session_state.cells_list[i]["epoch_name"] = st.selectbox(
+                    "Epoch", epoch_names, index=eidx, key=f"cell_ep_{i}")
+            with cc3:
+                st.session_state.cells_list[i]["description"] = st.text_input(
+                    "Description", value=cell.get("description", ""), key=f"cell_desc_{i}")
+            with cc4:
+                if st.button("🗑️", key=f"del_cell_{i}"):
+                    st.session_state.cells_list.pop(i)
+                    st.rerun()
+
+        if st.button("+ Add Cell"):
+            st.session_state.cells_list.append({
+                "arm_name": arm_names[0], "epoch_name": epoch_names[0], "description": "",
+            })
+            st.rerun()
+    elif not arm_names:
+        st.info("Go back to Study Design and define study arms first to build the design matrix.")
+    elif not epoch_names:
+        st.info("Add at least one epoch above to build the design matrix.")
+
+    st.divider()
+    if st.button("Save & Continue", type="primary", use_container_width=True):
+        st.session_state.study_data.setdefault("design", {})["epochs"] = st.session_state.epochs_list
+        st.session_state.study_data["design"]["study_cells"] = st.session_state.cells_list
+        next_step()
+        st.rerun()
+
+    nav_buttons()
+
+
+# ── Step 5: Study Population ─────────────────────────────────────────────────
 
 def step_population():
-    st.header("5. Study Population")
+    st.header("6. Study Population")
     st.caption("Define the target population and eligibility criteria.")
 
     d = st.session_state.study_data.get("population", {})
@@ -401,7 +1117,7 @@ def step_population():
 # ── Step 5: Interventions ────────────────────────────────────────────────────
 
 def step_interventions():
-    st.header("6. Study Interventions")
+    st.header("7. Study Interventions")
     st.caption("Describe the study intervention(s).")
 
     existing = st.session_state.study_data.get("interventions", [])
@@ -463,7 +1179,7 @@ def step_interventions():
 # ── Step 6: Statistical Considerations ───────────────────────────────────────
 
 def step_statistics():
-    st.header("7. Statistical Considerations")
+    st.header("8. Statistical Considerations")
     st.caption("Define the statistical analysis plan.")
 
     d = st.session_state.study_data.get("statistical_considerations", {})
@@ -512,7 +1228,7 @@ def step_statistics():
 # ── Step 7: Safety Monitoring ────────────────────────────────────────────────
 
 def step_safety():
-    st.header("8. Safety Monitoring")
+    st.header("9. Safety Monitoring")
     st.caption("Define safety reporting and monitoring plans.")
 
     d = st.session_state.study_data.get("safety", {})
@@ -549,7 +1265,7 @@ def step_safety():
 # ── Step 8: Review & Generate ────────────────────────────────────────────────
 
 def step_review():
-    st.header("9. Review & Generate Protocol")
+    st.header("10. Review & Generate Protocol")
 
     sd = st.session_state.study_data
 
@@ -577,7 +1293,7 @@ def step_review():
         st.warning(f"Missing sections: {', '.join(missing)}. Go back and fill them in.")
 
     # Actions
-    col1, col2, col3 = st.columns(3)
+    col1, col2, col3, col4, col5 = st.columns(5)
 
     with col1:
         if st.button("🔍 Validate (SPIRIT)", type="secondary", use_container_width=True):
@@ -587,6 +1303,7 @@ def step_review():
                     resp = requests.post(f"{API_BASE}/studies/validate", json=payload, timeout=30)
                     if resp.status_code == 200:
                         st.session_state.validation_report = resp.json()
+                        st.session_state.active_output = "validate"
                     else:
                         st.error(f"Validation failed: {resp.text}")
                 except requests.ConnectionError:
@@ -600,31 +1317,56 @@ def step_review():
                     resp = requests.post(f"{API_BASE}/protocol/generate-from-input", json=payload, timeout=60)
                     if resp.status_code == 200:
                         st.session_state.generated_protocol = resp.json()
+                        st.session_state.active_output = "generate"
                     else:
                         st.error(f"Generation failed: {resp.text}")
                 except requests.ConnectionError:
                     st.error("Cannot reach the API. Ensure the backend is running.")
 
     with col3:
-        if st.button("📥 Export Word Document", type="secondary", use_container_width=True):
+        if st.button("📥 Export Word", type="secondary", use_container_width=True):
             payload = _build_payload(sd)
             if payload:
                 try:
                     resp = requests.post(f"{API_BASE}/protocol/export-from-input", json=payload, timeout=60)
                     if resp.status_code == 200:
-                        st.download_button(
-                            "⬇️ Download .docx",
-                            data=resp.content,
-                            file_name=f"{sd.get('identification', {}).get('protocol_id', 'protocol')}.docx",
-                            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        )
+                        st.session_state.word_bytes = resp.content
+                        st.session_state.active_output = "word"
                     else:
                         st.error(f"Export failed: {resp.text}")
                 except requests.ConnectionError:
                     st.error("Cannot reach the API. Ensure the backend is running.")
 
-    # Validation report
-    if st.session_state.validation_report:
+    with col4:
+        if st.button("📑 Preview PDF", type="secondary", use_container_width=True):
+            payload = _build_payload(sd)
+            if payload:
+                try:
+                    resp = requests.post(f"{API_BASE}/protocol/pdf-from-input", json=payload, timeout=60)
+                    if resp.status_code == 200:
+                        st.session_state.pdf_bytes = resp.content
+                        st.session_state.active_output = "pdf"
+                    else:
+                        st.error(f"PDF generation failed: {resp.text}")
+                except requests.ConnectionError:
+                    st.error("Cannot reach the API. Ensure the backend is running.")
+
+    with col5:
+        if st.button("🧬 USDM JSON", type="secondary", use_container_width=True):
+            payload = _build_payload(sd)
+            if payload:
+                try:
+                    resp = requests.post(f"{API_BASE}/protocol/usdm-export-from-input", json=payload, timeout=60)
+                    if resp.status_code == 200:
+                        st.session_state.usdm_json = resp.json()
+                        st.session_state.active_output = "usdm"
+                    else:
+                        st.error(f"USDM export failed: {resp.text}")
+                except requests.ConnectionError:
+                    st.error("Cannot reach the API. Ensure the backend is running.")
+
+    # ── Output: Validation report ──
+    if st.session_state.active_output == "validate" and st.session_state.validation_report:
         vr = st.session_state.validation_report
         st.divider()
         st.subheader("SPIRIT Validation Report")
@@ -639,8 +1381,37 @@ def step_review():
             icon = {"Pass": "✅", "Fail": "❌", "Warning": "⚠️", "N/A": "➖"}.get(item["status"], "❓")
             st.markdown(f"{icon} **[{item['item_number']}]** {item['description']} — _{item['message']}_")
 
-    # Generated protocol preview
-    if st.session_state.generated_protocol:
+    # ── Output: PDF preview ──
+    if st.session_state.active_output == "pdf" and st.session_state.pdf_bytes:
+        st.divider()
+        st.subheader("PDF Preview")
+        pdf_b64 = base64.b64encode(st.session_state.pdf_bytes).decode("utf-8")
+        pdf_display = (
+            f'<iframe src="data:application/pdf;base64,{pdf_b64}" '
+            f'width="100%" height="800" type="application/pdf"></iframe>'
+        )
+        st.markdown(pdf_display, unsafe_allow_html=True)
+
+        st.download_button(
+            "⬇️ Download PDF",
+            data=st.session_state.pdf_bytes,
+            file_name=f"{sd.get('identification', {}).get('protocol_id', 'protocol')}.pdf",
+            mime="application/pdf",
+        )
+
+    # ── Output: Word download ──
+    if st.session_state.active_output == "word" and st.session_state.get("word_bytes"):
+        st.divider()
+        st.subheader("Word Document Ready")
+        st.download_button(
+            "⬇️ Download .docx",
+            data=st.session_state.word_bytes,
+            file_name=f"{sd.get('identification', {}).get('protocol_id', 'protocol')}.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        )
+
+    # ── Output: Generated protocol preview ──
+    if st.session_state.active_output == "generate" and st.session_state.generated_protocol:
         st.divider()
         st.subheader("Generated Protocol Preview")
 
@@ -651,6 +1422,26 @@ def step_review():
                 for sub in section.get("subsections", []):
                     st.markdown(f"**{sub['number']} {sub['title']}**")
                     st.text(sub["content"])
+
+    # ── Output: USDM JSON export ──
+    if st.session_state.active_output == "usdm" and st.session_state.get("usdm_json"):
+        st.divider()
+        st.subheader("USDM 3.0 JSON Export")
+        usdm_data = st.session_state.usdm_json
+        st.json(usdm_data)
+        import json as _json
+        usdm_str = _json.dumps(usdm_data, indent=2)
+        st.download_button(
+            "⬇️ Download USDM JSON",
+            data=usdm_str,
+            file_name=f"{sd.get('identification', {}).get('protocol_id', 'protocol')}_usdm.json",
+            mime="application/json",
+        )
+
+    # ── Visual Schedule of Activities grid ──
+    st.divider()
+    st.subheader("Schedule of Activities (SOA)")
+    render_soa_grid()
 
     nav_buttons()
 
@@ -676,6 +1467,7 @@ STEP_HANDLERS = [
     step_rationale,
     step_objectives,
     step_design,
+    step_schedule,
     step_population,
     step_interventions,
     step_statistics,
@@ -683,10 +1475,22 @@ STEP_HANDLERS = [
     step_review,
 ]
 
-# Main title
-st.title("Clinical Protocol Generation Tool")
-st.caption("ICH M11 compliant · SPIRIT validated · USDM graph model")
-st.divider()
+# ── Main App Logic ───────────────────────────────────────────────────────────
 
-# Render current step
-STEP_HANDLERS[st.session_state.step]()
+if not is_logged_in():
+    show_login()
+else:
+    show_sidebar()
+
+    page = st.session_state.page
+
+    if page == "dashboard":
+        show_dashboard()
+    elif page == "admin":
+        show_admin()
+    else:
+        # Protocol Builder
+        st.title("Clinical Protocol Generation Tool")
+        st.caption("ICH M11 compliant · SPIRIT validated · USDM graph model")
+        st.divider()
+        STEP_HANDLERS[st.session_state.step]()

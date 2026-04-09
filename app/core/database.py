@@ -58,13 +58,20 @@ def init_database() -> None:
     constraints = [
         "CREATE CONSTRAINT study_id IF NOT EXISTS FOR (s:Study) REQUIRE s.id IS UNIQUE",
         "CREATE CONSTRAINT study_protocol_id IF NOT EXISTS FOR (s:Study) REQUIRE s.protocol_id IS UNIQUE",
-        "CREATE CONSTRAINT objective_id IF NOT EXISTS FOR (o:Objective) REQUIRE o.id IS UNIQUE",
-        "CREATE CONSTRAINT endpoint_id IF NOT EXISTS FOR (e:Endpoint) REQUIRE e.id IS UNIQUE",
-        "CREATE CONSTRAINT population_id IF NOT EXISTS FOR (p:Population) REQUIRE p.id IS UNIQUE",
+        "CREATE CONSTRAINT objective_id IF NOT EXISTS FOR (o:StudyObjective) REQUIRE o.id IS UNIQUE",
+        "CREATE CONSTRAINT endpoint_id IF NOT EXISTS FOR (e:StudyEndpoint) REQUIRE e.id IS UNIQUE",
+        "CREATE CONSTRAINT population_id IF NOT EXISTS FOR (p:StudyPopulation) REQUIRE p.id IS UNIQUE",
         "CREATE CONSTRAINT criterion_id IF NOT EXISTS FOR (c:EligibilityCriterion) REQUIRE c.id IS UNIQUE",
-        "CREATE CONSTRAINT intervention_id IF NOT EXISTS FOR (i:Intervention) REQUIRE i.id IS UNIQUE",
+        "CREATE CONSTRAINT intervention_id IF NOT EXISTS FOR (i:StudyIntervention) REQUIRE i.id IS UNIQUE",
         "CREATE CONSTRAINT arm_id IF NOT EXISTS FOR (a:StudyArm) REQUIRE a.id IS UNIQUE",
         "CREATE CONSTRAINT design_id IF NOT EXISTS FOR (d:StudyDesign) REQUIRE d.id IS UNIQUE",
+        "CREATE CONSTRAINT epoch_id IF NOT EXISTS FOR (e:StudyEpoch) REQUIRE e.id IS UNIQUE",
+        "CREATE CONSTRAINT encounter_id IF NOT EXISTS FOR (e:Encounter) REQUIRE e.id IS UNIQUE",
+        "CREATE CONSTRAINT activity_id IF NOT EXISTS FOR (a:Activity) REQUIRE a.id IS UNIQUE",
+        "CREATE CONSTRAINT cell_id IF NOT EXISTS FOR (c:StudyCell) REQUIRE c.id IS UNIQUE",
+        "CREATE CONSTRAINT version_id IF NOT EXISTS FOR (v:StudyProtocolVersion) REQUIRE v.id IS UNIQUE",
+        "CREATE CONSTRAINT user_id IF NOT EXISTS FOR (u:User) REQUIRE u.id IS UNIQUE",
+        "CREATE CONSTRAINT user_email IF NOT EXISTS FOR (u:User) REQUIRE u.email IS UNIQUE",
     ]
 
     with Neo4jConnection.get_session() as session:

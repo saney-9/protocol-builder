@@ -101,6 +101,29 @@ class ArmType(str, Enum):
     NO_INTERVENTION = "No Intervention"
 
 
+class EpochType(str, Enum):
+    SCREENING = "Screening"
+    RUN_IN = "Run-in"
+    TREATMENT = "Treatment"
+    FOLLOW_UP = "Follow-up"
+    WASHOUT = "Washout"
+
+
+class ActivityType(str, Enum):
+    PROCEDURE = "Procedure"
+    ASSESSMENT = "Assessment"
+    DATA_COLLECTION = "Data Collection"
+    LABORATORY = "Laboratory"
+    IMAGING = "Imaging"
+    QUESTIONNAIRE = "Questionnaire"
+    PHYSICAL_EXAM = "Physical Examination"
+    VITAL_SIGNS = "Vital Signs"
+    ECG = "ECG"
+    INFORMED_CONSENT = "Informed Consent"
+    RANDOMIZATION = "Randomization"
+    DRUG_ADMINISTRATION = "Drug Administration"
+
+
 # ── Input Sub-Models ──────────────────────────────────────────────────────────
 
 
@@ -161,12 +184,44 @@ class StudyArmInput(BaseModel):
     size: Optional[int] = Field(None, ge=1, description="Planned number of subjects in this arm")
 
 
+class ActivityInput(BaseModel):
+    name: str = Field(..., min_length=2, description="Activity name")
+    type: ActivityType
+    description: Optional[str] = Field(None, description="Brief description")
+    is_conditional: bool = Field(default=False, description="Whether this activity is conditional")
+
+
+class EncounterInput(BaseModel):
+    name: str = Field(..., min_length=2, description="Visit/encounter name, e.g. Visit 1")
+    description: Optional[str] = Field(None)
+    visit_window: Optional[str] = Field(None, description="Allowed visit window, e.g. ±3 days")
+    activities: list[ActivityInput] = Field(default_factory=list, description="Activities at this encounter")
+
+
+class StudyEpochInput(BaseModel):
+    name: str = Field(..., min_length=2, description="Epoch name, e.g. Screening")
+    type: EpochType
+    order: int = Field(..., ge=1, description="Sequence number of this epoch")
+    duration: Optional[int] = Field(None, ge=0)
+    duration_unit: Optional[DurationUnit] = None
+    description: Optional[str] = Field(None, description="Epoch description")
+    encounters: list[EncounterInput] = Field(default_factory=list, description="Encounters in this epoch")
+
+
+class StudyCellInput(BaseModel):
+    arm_name: str = Field(..., description="Name of the study arm")
+    epoch_name: str = Field(..., description="Name of the study epoch")
+    description: Optional[str] = Field(None, description="What happens in this cell")
+
+
 class StudyDesignInput(BaseModel):
     randomization: RandomizationType = RandomizationType.NONE
     blinding: BlindingType = BlindingType.OPEN_LABEL
     allocation_ratio: Optional[AllocationRatio] = None
     number_of_arms: int = Field(default=2, ge=1, le=10)
     arms: list[StudyArmInput] = Field(default_factory=list)
+    epochs: list[StudyEpochInput] = Field(default_factory=list, description="USDM Study Epochs")
+    study_cells: list[StudyCellInput] = Field(default_factory=list, description="USDM Study Cells (Arm × Epoch)")
     study_duration: int = Field(..., ge=1, description="Total study duration value")
     duration_unit: DurationUnit = DurationUnit.WEEKS
     treatment_duration: Optional[int] = Field(None, ge=1)

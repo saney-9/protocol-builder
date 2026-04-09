@@ -19,6 +19,10 @@ streamlit = "^1.41.1"
 requests = "^2.32.3"
 loguru = "^0.7.3"
 lxml = "*"
+fpdf2 = "^2.8"
+python-jose = {version = "^3.3", extras = ["cryptography"]}
+pandas = "^2.0"
+bcrypt = "^5.0.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^8.3.4"

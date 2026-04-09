@@ -532,14 +532,38 @@ class ProtocolGenerator:
         ))
 
         # Schedule of Activities
-        duration = design.get("study_duration", "N/A")
-        duration_unit = design.get("duration_unit", "")
-        soa_content = (
-            "A detailed Schedule of Activities (SOA) is provided in the Appendix. "
-            f"The SOA covers the entire study period of {duration} {duration_unit.lower()}, "
-            "including screening, treatment, and follow-up phases.\n\n"
-            "The SOA specifies the timing of all study visits, procedures, and assessments."
-        )
+        epochs = d.get("epochs", [])
+        if epochs:
+            soa_content = "Schedule of Activities (SOA)\n\n"
+            for epoch in sorted(epochs, key=lambda e: e.get("sequence_order", 0)):
+                ep_dur = epoch.get("duration", "")
+                ep_unit = epoch.get("duration_unit", "")
+                dur_str = f" ({ep_dur} {ep_unit.lower()})" if ep_dur else ""
+                soa_content += f"Epoch: {epoch['name']} [{epoch.get('type', '')}]{dur_str}\n"
+                for enc in epoch.get("encounters", []):
+                    window = f" (Window: {enc['visit_window']})" if enc.get("visit_window") else ""
+                    soa_content += f"  Visit: {enc['name']}{window}\n"
+                    for act in enc.get("activities", []):
+                        cond = " [conditional]" if act.get("is_conditional") else ""
+                        soa_content += f"    - {act['name']} ({act.get('type', '')}){cond}\n"
+                soa_content += "\n"
+
+            # Study cells matrix summary
+            cells = d.get("study_cells", [])
+            if cells:
+                soa_content += "Study Design Matrix (Arm x Epoch):\n"
+                for cell in cells:
+                    desc = f": {cell['description']}" if cell.get("description") else ""
+                    soa_content += f"  {cell['arm_name']} x {cell['epoch_name']}{desc}\n"
+        else:
+            duration = design.get("study_duration", "N/A")
+            duration_unit = design.get("duration_unit", "")
+            soa_content = (
+                "A detailed Schedule of Activities (SOA) is provided in the Appendix. "
+                f"The SOA covers the entire study period of {duration} {duration_unit.lower()}, "
+                "including screening, treatment, and follow-up phases.\n\n"
+                "The SOA specifies the timing of all study visits, procedures, and assessments."
+            )
         subsections.append(ProtocolSection(
             number="13.3",
             title="Schedule of Activities",

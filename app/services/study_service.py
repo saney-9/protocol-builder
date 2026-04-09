@@ -157,7 +157,7 @@ class StudyService:
             tx.run(
                 """
                 MATCH (s:Study {id: $study_id})
-                CREATE (o:Objective {
+                CREATE (o:StudyObjective {
                     id: $id, type: $type, description: $description
                 })
                 CREATE (s)-[:HAS_OBJECTIVE]->(o)
@@ -173,7 +173,7 @@ class StudyService:
             tx.run(
                 """
                 MATCH (s:Study {id: $study_id})
-                CREATE (e:Endpoint {
+                CREATE (e:StudyEndpoint {
                     id: $id, type: $type, description: $description,
                     measurement: $measurement, timepoint: $timepoint
                 })
@@ -193,7 +193,7 @@ class StudyService:
         tx.run(
             """
             MATCH (s:Study {id: $study_id})
-            CREATE (p:Population {
+            CREATE (p:StudyPopulation {
                 id: $id,
                 target_population_description: $desc,
                 min_age: $min_age,
@@ -235,7 +235,7 @@ class StudyService:
             tx.run(
                 """
                 MATCH (s:Study {id: $study_id})
-                CREATE (i:Intervention {
+                CREATE (i:StudyIntervention {
                     id: $id, name: $name, type: $type,
                     description: $description, dose: $dose,
                     route: $route, frequency: $frequency,
@@ -306,6 +306,108 @@ class StudyService:
             stopping=safe.stopping_rules or "",
         )
 
+        # ── StudyProtocolVersion (USDM) ─────────────────────────────
+        tx.run(
+            """
+            MATCH (s:Study {id: $study_id})
+            CREATE (v:StudyProtocolVersion {
+                id: $id,
+                version_number: $version,
+                version_date: $version_date,
+                status: 'Draft'
+            })
+            CREATE (s)-[:HAS_VERSION]->(v)
+            """,
+            study_id=study_id,
+            id=str(uuid4()),
+            version=ident.version,
+            version_date=str(ident.version_date),
+        )
+
+        # ── StudyEpochs, Encounters & Activities (USDM) ─────────────
+        for epoch in des.epochs:
+            epoch_id = str(uuid4())
+            tx.run(
+                """
+                MATCH (d:StudyDesign {id: $design_id})
+                CREATE (ep:StudyEpoch {
+                    id: $id, name: $name, type: $type,
+                    sequence_order: $order,
+                    duration: $duration, duration_unit: $duration_unit,
+                    description: $description
+                })
+                CREATE (d)-[:HAS_EPOCH]->(ep)
+                """,
+                design_id=design_id,
+                id=epoch_id,
+                name=epoch.name,
+                type=epoch.type.value,
+                order=epoch.order,
+                duration=epoch.duration or 0,
+                duration_unit=epoch.duration_unit.value if epoch.duration_unit else "",
+                description=epoch.description or "",
+            )
+            for enc in epoch.encounters:
+                enc_id = str(uuid4())
+                tx.run(
+                    """
+                    MATCH (ep:StudyEpoch {id: $epoch_id})
+                    CREATE (en:Encounter {
+                        id: $id, name: $name,
+                        description: $description,
+                        visit_window: $visit_window
+                    })
+                    CREATE (ep)-[:HAS_ENCOUNTER]->(en)
+                    """,
+                    epoch_id=epoch_id,
+                    id=enc_id,
+                    name=enc.name,
+                    description=enc.description or "",
+                    visit_window=enc.visit_window or "",
+                )
+                for act in enc.activities:
+                    tx.run(
+                        """
+                        MATCH (en:Encounter {id: $enc_id})
+                        CREATE (a:Activity {
+                            id: $id, name: $name, type: $type,
+                            description: $description,
+                            is_conditional: $is_conditional
+                        })
+                        CREATE (en)-[:HAS_ACTIVITY]->(a)
+                        """,
+                        enc_id=enc_id,
+                        id=str(uuid4()),
+                        name=act.name,
+                        type=act.type.value,
+                        description=act.description or "",
+                        is_conditional=act.is_conditional,
+                    )
+
+        # ── StudyCells (Arm × Epoch matrix) ──────────────────────────
+        for cell in des.study_cells:
+            tx.run(
+                """
+                MATCH (d:StudyDesign {id: $design_id})
+                OPTIONAL MATCH (d)-[:HAS_ARM]->(a:StudyArm {name: $arm_name})
+                OPTIONAL MATCH (d)-[:HAS_EPOCH]->(ep:StudyEpoch {name: $epoch_name})
+                CREATE (c:StudyCell {
+                    id: $id, arm_name: $arm_name, epoch_name: $epoch_name,
+                    description: $description
+                })
+                CREATE (d)-[:HAS_CELL]->(c)
+                FOREACH (_ IN CASE WHEN a IS NOT NULL THEN [1] ELSE [] END |
+                    CREATE (c)-[:BELONGS_TO_ARM]->(a))
+                FOREACH (_ IN CASE WHEN ep IS NOT NULL THEN [1] ELSE [] END |
+                    CREATE (c)-[:BELONGS_TO_EPOCH]->(ep))
+                """,
+                design_id=design_id,
+                id=str(uuid4()),
+                arm_name=cell.arm_name,
+                epoch_name=cell.epoch_name,
+                description=cell.description or "",
+            )
+
     # ── Read ──────────────────────────────────────────────────────────────
 
     def get_study(self, study_id: str) -> dict:
@@ -347,21 +449,21 @@ class StudyService:
 
         # Objectives
         objs = tx.run(
-            "MATCH (s:Study {id: $id})-[:HAS_OBJECTIVE]->(o:Objective) RETURN o",
+            "MATCH (s:Study {id: $id})-[:HAS_OBJECTIVE]->(o:StudyObjective) RETURN o",
             id=study_id,
         )
         study["objectives"] = [dict(r["o"]) for r in objs]
 
         # Endpoints
         eps = tx.run(
-            "MATCH (s:Study {id: $id})-[:HAS_ENDPOINT]->(e:Endpoint) RETURN e",
+            "MATCH (s:Study {id: $id})-[:HAS_ENDPOINT]->(e:StudyEndpoint) RETURN e",
             id=study_id,
         )
         study["endpoints"] = [dict(r["e"]) for r in eps]
 
         # Population
         pop = tx.run(
-            "MATCH (s:Study {id: $id})-[:HAS_POPULATION]->(p:Population) RETURN p",
+            "MATCH (s:Study {id: $id})-[:HAS_POPULATION]->(p:StudyPopulation) RETURN p",
             id=study_id,
         ).single()
         study["population"] = dict(pop["p"]) if pop else {}
@@ -375,7 +477,7 @@ class StudyService:
 
         # Interventions
         intvs = tx.run(
-            "MATCH (s:Study {id: $id})-[:HAS_INTERVENTION]->(i:Intervention) RETURN i",
+            "MATCH (s:Study {id: $id})-[:HAS_INTERVENTION]->(i:StudyIntervention) RETURN i",
             id=study_id,
         )
         study["interventions"] = [dict(r["i"]) for r in intvs]
@@ -393,6 +495,48 @@ class StudyService:
             id=study_id,
         ).single()
         study["safety_plan"] = dict(safe["sf"]) if safe else {}
+
+        # StudyProtocolVersion (USDM)
+        ver = tx.run(
+            "MATCH (s:Study {id: $id})-[:HAS_VERSION]->(v:StudyProtocolVersion) RETURN v",
+            id=study_id,
+        ).single()
+        study["protocol_version"] = dict(ver["v"]) if ver else {}
+
+        # StudyEpochs with Encounters and Activities (USDM)
+        epoch_records = tx.run(
+            "MATCH (s:Study {id: $id})-[:HAS_DESIGN]->(d)-[:HAS_EPOCH]->(ep:StudyEpoch) "
+            "RETURN ep ORDER BY ep.sequence_order",
+            id=study_id,
+        )
+        epochs = []
+        for er in epoch_records:
+            epoch = dict(er["ep"])
+            # Encounters in this epoch
+            enc_records = tx.run(
+                "MATCH (ep:StudyEpoch {id: $eid})-[:HAS_ENCOUNTER]->(en:Encounter) RETURN en",
+                eid=epoch["id"],
+            )
+            encounters = []
+            for enr in enc_records:
+                encounter = dict(enr["en"])
+                # Activities in this encounter
+                act_records = tx.run(
+                    "MATCH (en:Encounter {id: $enid})-[:HAS_ACTIVITY]->(a:Activity) RETURN a",
+                    enid=encounter["id"],
+                )
+                encounter["activities"] = [dict(ar["a"]) for ar in act_records]
+                encounters.append(encounter)
+            epoch["encounters"] = encounters
+            epochs.append(epoch)
+        study["epochs"] = epochs
+
+        # StudyCells (USDM)
+        cells = tx.run(
+            "MATCH (s:Study {id: $id})-[:HAS_DESIGN]->(d)-[:HAS_CELL]->(c:StudyCell) RETURN c",
+            id=study_id,
+        )
+        study["study_cells"] = [dict(r["c"]) for r in cells]
 
         return study
 

@@ -26,5 +26,10 @@ class Settings(BaseSettings):
     # Document Export
     output_dir: Path = Path("./output")
 
+    # JWT Auth
+    jwt_secret: str = "protocol-writer-secret-key-change-in-production"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 480  # 8 hours
+
 
 settings = Settings()
