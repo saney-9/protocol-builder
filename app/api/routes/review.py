@@ -2,7 +2,8 @@
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.routes.auth import get_current_user
+from app.api.routes.auth import get_current_user, require_role
+from app.services.auth_service import UserRole
 from app.services.review_service import (
     ReviewService,
     CreateReviewRequest,
@@ -16,8 +17,11 @@ review_service = ReviewService()
 
 
 @router.post("/assign", response_model=ReviewOut, status_code=status.HTTP_201_CREATED)
-def assign_reviewer(req: CreateReviewRequest, user: dict = Depends(get_current_user)):
-    """Assign a reviewer to a study section."""
+def assign_reviewer(
+    req: CreateReviewRequest,
+    user: dict = Depends(require_role(UserRole.ADMIN, UserRole.MEDICAL_WRITER)),
+):
+    """Assign a reviewer to a study section (admin / medical_writer only)."""
     try:
         return review_service.assign_reviewer(req, assigned_by_email=user["email"])
     except ValueError as e:

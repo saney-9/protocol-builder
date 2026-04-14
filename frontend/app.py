@@ -2494,7 +2494,7 @@ def show_reviews():
             st.dataframe(
                 pd.DataFrame(user_table_rows),
                 hide_index=True,
-                width=None,
+                width="stretch",
             )
 
             study_options = {f"{s['title']} ({s['protocol_id']})": s["id"] for s in studies}
