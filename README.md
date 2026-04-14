@@ -20,6 +20,8 @@ A modern, intelligent platform that transforms clinical trial protocol authoring
 - [Getting Started](#getting-started)
 - [Risks & Considerations](#risks--considerations)
 - [Success Metrics](#success-metrics)
+- [Contributing](#contributing)
+- [License](#license)
 
 ---
 
@@ -274,10 +276,11 @@ Concept → Drafting → Review → Approval → Execution → Amendment → Fin
 | **Graph Database** | Neo4j 5 (Community) | USDM-based study data graph storage |
 | **Data Models** | Pydantic v2 | Type-safe input/output validation |
 | **Frontend** | Streamlit | Interactive multi-step form wizard |
-| **Document Generation** | python-docx + lxml | Formatted Word document export |
+| **Document Generation** | python-docx + fpdf2 | Formatted Word & PDF document export |
+| **Authentication** | JWT (python-jose) + bcrypt | Role-based access control |
 | **Validation** | Custom SPIRIT engine | Checklist-based completeness scoring |
 | **Logging** | Loguru | Structured application logging |
-| **Testing** | Pytest | Unit and integration tests (31 tests) |
+| **Testing** | Pytest | Unit and integration tests |
 | **Dependency Mgmt** | Poetry | Lock file, virtual env, packaging |
 | **Infrastructure** | Docker Compose | Full-stack orchestration (Neo4j + Backend + Frontend) |
 
@@ -293,47 +296,45 @@ project/
 │   ├── config.py                       # Pydantic-settings configuration
 │   ├── api/
 │   │   └── routes/
+│   │       ├── auth.py                 # Authentication & user management
 │   │       ├── study.py                # Study CRUD + validation endpoints
-│   │       └── protocol.py            # Protocol generation + export endpoints
+│   │       ├── protocol.py             # Protocol generation + export endpoints
+│   │       ├── review.py               # Review/collaboration endpoints
+│   │       └── ai.py                   # AI content generation endpoints
 │   ├── core/
 │   │   ├── database.py                 # Neo4j connection manager + schema init
-│   │   └── exceptions.py              # Custom exception hierarchy
+│   │   └── exceptions.py               # Custom exception hierarchy
 │   ├── models/
 │   │   ├── study.py                    # USDM-aligned Pydantic input models
-│   │   ├── protocol.py                # Protocol document/section models
-│   │   └── validation.py              # SPIRIT validation result models
+│   │   ├── protocol.py                 # Protocol document/section models
+│   │   └── validation.py               # SPIRIT validation result models
 │   ├── services/
+│   │   ├── auth_service.py             # JWT auth, user CRUD, password mgmt
 │   │   ├── study_service.py            # Graph CRUD (Neo4j Cypher queries)
-│   │   ├── protocol_generator.py      # Rule-based ICH M11 content generation
-│   │   ├── template_engine.py         # ICH M11 section orchestration
-│   │   ├── validation_engine.py       # SPIRIT checklist validation
-│   │   └── document_export.py         # Word document generation (python-docx)
+│   │   ├── protocol_generator.py       # Rule-based ICH M11 content generation
+│   │   ├── template_engine.py          # ICH M11 section orchestration
+│   │   ├── validation_engine.py        # SPIRIT checklist validation
+│   │   ├── review_service.py           # Review assignment & approval workflow
+│   │   ├── document_export.py          # Word document generation (python-docx)
+│   │   ├── pdf_export.py               # PDF document generation (fpdf2)
+│   │   └── ai_service.py               # AI content generation service
 │   └── templates/
 │       ├── ich_m11.py                  # 19 ICH M11 section definitions
-│       └── spirit_checklist.py        # 30+ SPIRIT checklist items
+│       └── spirit_checklist.py         # 33 SPIRIT checklist items
 ├── frontend/
 │   └── app.py                          # Streamlit multi-step UI
 ├── tests/
 │   ├── conftest.py                     # Shared fixtures (sample study data)
 │   ├── test_models.py                  # Data model validation tests
-│   ├── test_protocol_generator.py     # Protocol generation tests
-│   ├── test_validation.py             # SPIRIT validation tests
-│   └── test_document_export.py        # Word export tests
+│   ├── test_protocol_generator.py      # Protocol generation tests
+│   ├── test_validation.py              # SPIRIT validation tests
+│   └── test_document_export.py         # Word export tests
 ├── docker-compose.yml                  # Full-stack: Neo4j + Backend + Frontend
 ├── Dockerfile                          # Application container image
-├── .dockerignore                       # Docker build exclusions
 ├── pyproject.toml                      # Poetry project config & dependencies
 ├── poetry.lock                         # Locked dependency versions
-├── .env.example                        # Environment variable template
-├── .gitignore
+├── LICENSE                             # MIT License
 └── README.md
-
-docs/                                   # Source documentation (outside project/)
-├── Background.docx
-├── clinical_protocol_full_document.docx
-├── requirements.docx
-├── competitive_analysis.xlsx
-└── standards.xlsx
 ```
 
 ---
@@ -409,15 +410,32 @@ poetry run pytest tests/ -v
 
 | Method | Endpoint | Description |
 |---|---|---|
+| `POST` | `/api/v1/auth/login` | Authenticate and get JWT token |
+| `POST` | `/api/v1/auth/register` | Register new user (admin only) |
+| `GET` | `/api/v1/auth/me` | Get current user profile |
+| `GET` | `/api/v1/auth/users` | List all users (admin only) |
+| `GET` | `/api/v1/auth/reviewers` | List all users (any authenticated) |
+| `POST` | `/api/v1/auth/change-password` | Change current user's password |
+| `PUT` | `/api/v1/auth/profile` | Update user profile |
 | `POST` | `/api/v1/studies/` | Create a new study (saves to Neo4j graph) |
-| `GET` | `/api/v1/studies/` | List all studies |
+| `GET` | `/api/v1/studies/` | List all studies (with pagination) |
 | `GET` | `/api/v1/studies/{id}` | Get full study data |
+| `PUT` | `/api/v1/studies/{id}` | Update an existing study |
 | `DELETE` | `/api/v1/studies/{id}` | Delete a study |
 | `POST` | `/api/v1/studies/validate` | Validate study input (SPIRIT checklist) |
 | `POST` | `/api/v1/protocol/generate/{id}` | Generate protocol from saved study |
 | `POST` | `/api/v1/protocol/generate-from-input` | Generate protocol from input data |
 | `POST` | `/api/v1/protocol/export/{id}` | Export protocol as Word document |
 | `POST` | `/api/v1/protocol/export-from-input` | Export from input data directly |
+| `POST` | `/api/v1/protocol/pdf-from-input` | Export protocol as PDF |
+| `POST` | `/api/v1/protocol/usdm-export-from-input` | Export USDM 3.0 JSON |
+| `POST` | `/api/v1/reviews/assign` | Assign reviewer to study section |
+| `GET` | `/api/v1/reviews/study/{id}` | List reviews for a study |
+| `GET` | `/api/v1/reviews/notifications` | Get pending reviews for current user |
+| `GET` | `/api/v1/reviews/notifications/count` | Get pending review count |
+| `GET` | `/api/v1/reviews/my-reviews` | Get all reviews assigned to user |
+| `POST` | `/api/v1/reviews/{id}/approve` | Approve a review |
+| `POST` | `/api/v1/reviews/{id}/reject` | Reject a review |
 
 ### USDM Graph Model (Neo4j)
 
@@ -427,12 +445,16 @@ Study data is stored as an interconnected graph:
 (Study)
   ├──[:HAS_RATIONALE]──>(Rationale)
   ├──[:HAS_DESIGN]──>(StudyDesign)──[:HAS_ARM]──>(StudyArm)
-  ├──[:HAS_OBJECTIVE]──>(Objective)
-  ├──[:HAS_ENDPOINT]──>(Endpoint)
-  ├──[:HAS_POPULATION]──>(Population)──[:HAS_CRITERION]──>(EligibilityCriterion)
-  ├──[:HAS_INTERVENTION]──>(Intervention)
+  ├──[:HAS_OBJECTIVE]──>(StudyObjective)
+  ├──[:HAS_ENDPOINT]──>(StudyEndpoint)
+  ├──[:HAS_POPULATION]──>(StudyPopulation)──[:HAS_CRITERION]──>(EligibilityCriterion)
+  ├──[:HAS_INTERVENTION]──>(StudyIntervention)
   ├──[:HAS_STATISTICAL_PLAN]──>(StatisticalPlan)
-  └──[:HAS_SAFETY_PLAN]──>(SafetyPlan)
+  ├──[:HAS_SAFETY_PLAN]──>(SafetyPlan)
+  └──[:HAS_EPOCH]──>(StudyEpoch)──[:HAS_ENCOUNTER]──>(Encounter)──[:HAS_ACTIVITY]──>(Activity)
+
+(User)
+(Review) ── section-level review assignments with status tracking
 ```
 
 ---
@@ -476,10 +498,73 @@ Study data is stored as an interconnected graph:
 
 ## License
 
-*To be determined.*
+This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
+
+You are free to use, modify, and distribute this software, provided that proper attribution is given by including the original copyright notice.
 
 ---
 
 ## Contributing
 
-*Contribution guidelines to be added.*
+Contributions are welcome! Here's how you can help:
+
+### Getting Started
+
+1. **Fork** the repository
+2. **Clone** your fork:
+   ```bash
+   git clone https://github.com/YOUR_USERNAME/protocol-builder.git
+   cd protocol-builder
+   ```
+3. **Create a branch** for your feature:
+   ```bash
+   git checkout -b feature/your-feature-name
+   ```
+4. **Install dependencies:**
+   ```bash
+   poetry install
+   ```
+5. **Make your changes** and run tests:
+   ```bash
+   poetry run pytest tests/ -v
+   ```
+6. **Commit** with a descriptive message:
+   ```bash
+   git commit -m "feat: add your feature description"
+   ```
+7. **Push** your branch:
+   ```bash
+   git push -u origin feature/your-feature-name
+   ```
+8. Open a **Pull Request** on GitHub
+
+### Contribution Guidelines
+
+- Follow existing code style and project structure
+- Write tests for new features
+- Keep commits focused and atomic — one feature/fix per commit
+- Use descriptive commit messages (e.g., `feat:`, `fix:`, `docs:`, `refactor:`)
+- Ensure Docker builds pass before submitting a PR
+- Do not commit `.env` files, secrets, or credentials
+
+### Areas for Contribution
+
+| Area | Description |
+|---|---|
+| **AI Integration** | Connect real LLM providers for narrative generation |
+| **Templates** | Add more protocol templates beyond ICH M11 |
+| **Export Formats** | Add HTML, Markdown, or HL7 FHIR export |
+| **Testing** | Improve test coverage, add integration tests |
+| **Documentation** | Improve docs, add usage examples, tutorials |
+| **UI/UX** | Enhance Streamlit frontend, improve form flows |
+| **Integrations** | Connect to CTMS, EDC, or other clinical systems |
+| **Bug Fixes** | Check issues tab for known bugs |
+
+### Reporting Issues
+
+- Use the [GitHub Issues](https://github.com/saney-9/protocol-builder/issues) tab
+- Include steps to reproduce, expected vs actual behavior, and screenshots if applicable
+
+### Code of Conduct
+
+Be respectful, constructive, and collaborative. All contributors are expected to maintain a professional and inclusive environment.
