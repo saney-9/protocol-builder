@@ -8,7 +8,7 @@ from loguru import logger
 
 from app.config import settings
 from app.core.database import Neo4jConnection, init_database
-from app.api.routes import study, protocol, auth, ai, review
+from app.api.routes import study, protocol, auth, ai, review, upload
 from app.services.auth_service import AuthService
 
 
@@ -62,6 +62,7 @@ app.include_router(study.router, prefix="/api/v1")
 app.include_router(protocol.router, prefix="/api/v1")
 app.include_router(ai.router, prefix="/api/v1")
 app.include_router(review.router, prefix="/api/v1")
+app.include_router(upload.router, prefix="/api/v1")
 
 
 @app.get("/", tags=["Health"])

@@ -11,8 +11,9 @@
 7. [Database Schema](#database-schema)
 8. [Deployment](#deployment)
 9. [Getting Started — Step by Step](#getting-started--step-by-step)
-10. [Debugging & Useful Commands](#debugging--useful-commands)
-11. [Roadmap](#roadmap)
+10. [Upload & Parse](#upload--parse)
+11. [Debugging & Useful Commands](#debugging--useful-commands)
+12. [Roadmap](#roadmap)
 
 ---
 
@@ -225,6 +226,15 @@ Study (root)
 - Admin can override locks and manage access
 - Real-time status indicators per section
 
+### 10. Upload & Parse Protocol Documents
+
+- **Supported inputs:** PDF, DOCX files, or public URLs
+- **Regex extraction (default):** Pattern-based extraction for all protocol fields — title, sponsor, phase, indication, design, population, objectives, endpoints, interventions, statistics, safety
+- **AI extraction (toggle):** Enable the AI toggle, provide an OpenAI API key, and the LLM (GPT-4o-mini by default) extracts and structures all fields from the document text
+- **Preview panel:** Expandable sections show each extracted field group before loading
+- **One-click load:** Extracted fields populate the 10-step Protocol Builder, including list-based fields (criteria, objectives, endpoints, interventions, arms, epochs)
+- **URL support:** Fetches HTML or PDF content from a URL and parses it the same way
+
 ---
 
 ## API Reference
@@ -265,6 +275,13 @@ Study (root)
 |--------|-------------------------------|--------------------------------|
 | POST   | `/api/v1/ai/generate-section` | AI-generate a protocol section |
 | POST   | `/api/v1/ai/suggest-criteria` | AI-suggest eligibility criteria|
+
+### Upload & Parse
+
+| Method | Endpoint                  | Description                              |
+|--------|---------------------------|------------------------------------------|
+| POST   | `/api/v1/upload/file`     | Upload PDF/DOCX, extract protocol fields |
+| POST   | `/api/v1/upload/url`      | Fetch URL content, extract fields        |
 
 ---
 
@@ -553,8 +570,14 @@ API_BASE=http://backend:8000/api/v1
 - [x] USDM JSON export
 - [x] Protocol amendment tracking & version history
 
-### Phase 4 — Future
-- [ ] LLM integration (OpenAI GPT-4 / Claude / local models)
+### Phase 4 — Upload & Parse ✅
+- [x] Document upload (PDF / DOCX) with field extraction
+- [x] URL-based protocol parsing
+- [x] Regex-based field extraction (all builder fields)
+- [x] AI/LLM extraction toggle (OpenAI GPT-4o-mini / GPT-4o)
+- [x] One-click load into Protocol Builder
+
+### Phase 5 — Future
 - [ ] Real-time collaborative editing with WebSockets
 - [ ] Electronic signature for protocol approval
 - [ ] Regulatory submission package builder (eCTD)

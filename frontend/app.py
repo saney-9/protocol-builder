@@ -631,6 +631,7 @@ def show_sidebar():
         # Nav items with icons
         nav_items = [
             ("protocol", "📝", "Protocol Builder"),
+            ("upload", "📄", "Upload & Parse"),
             ("dashboard", "📚", "Saved Studies"),
             ("reviews", "🔍", "Reviews"),
         ]
@@ -2617,6 +2618,220 @@ def _render_section_reviewer_assign(section_key: str, study_id: str | None = Non
             pass
 
 
+# ── Upload & Parse Page ──────────────────────────────────────────────────────
+
+def show_upload_parse():
+    """Upload a PDF/DOCX or provide a URL to auto-fill protocol builder fields."""
+    st.markdown("""
+    <div class="main-header">
+        <h1>📄 Upload & Parse Protocol</h1>
+        <p>Upload a PDF / DOCX file or provide a URL to auto-extract protocol fields</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    headers = {"Authorization": f"Bearer {st.session_state.auth_token}"}
+
+    # --- Input method ---
+    input_method = st.radio(
+        "Input method",
+        ["Upload file (PDF / DOCX)", "Enter URL"],
+        horizontal=True,
+        key="parse_input_method",
+    )
+
+    uploaded_file = None
+    url_value = ""
+    if input_method == "Upload file (PDF / DOCX)":
+        uploaded_file = st.file_uploader(
+            "Choose a protocol document",
+            type=["pdf", "docx", "doc"],
+            key="parse_file_uploader",
+        )
+    else:
+        url_value = st.text_input(
+            "Protocol URL",
+            placeholder="https://example.com/protocol.pdf",
+            key="parse_url_input",
+        )
+
+    st.markdown("---")
+
+    # --- AI toggle ---
+    col_toggle, col_model = st.columns([1, 1])
+    with col_toggle:
+        use_ai = st.toggle("🤖 Enable AI Parsing (LLM)", value=False, key="parse_ai_toggle")
+    ai_key = ""
+    ai_model = "gpt-4o-mini"
+    if use_ai:
+        with col_model:
+            ai_model = st.selectbox(
+                "Model",
+                ["gpt-4o-mini", "gpt-4o", "gpt-4", "gpt-3.5-turbo"],
+                key="parse_ai_model",
+            )
+        ai_key = st.text_input(
+            "🔑 OpenAI API Key",
+            type="password",
+            placeholder="sk-...",
+            key="parse_ai_key",
+        )
+        if not ai_key:
+            st.info("Enter your OpenAI API key to enable AI-powered extraction.")
+
+    st.markdown("---")
+
+    # --- Extract button ---
+    can_extract = (uploaded_file is not None) or (url_value.strip() != "")
+    if use_ai and not ai_key:
+        can_extract = False
+
+    if st.button("🔍 Extract Fields", type="primary", disabled=not can_extract, width="stretch"):
+        with st.spinner("Extracting protocol fields…"):
+            try:
+                if input_method == "Upload file (PDF / DOCX)" and uploaded_file:
+                    files = {"file": (uploaded_file.name, uploaded_file.getvalue(), uploaded_file.type)}
+                    form_data = {"use_ai": str(use_ai).lower(), "model": ai_model}
+                    if ai_key:
+                        form_data["api_key"] = ai_key
+                    resp = requests.post(f"{API_BASE}/upload/file", files=files, data=form_data, headers=headers, timeout=120)
+                else:
+                    json_body = {"url": url_value.strip(), "use_ai": use_ai, "model": ai_model}
+                    if ai_key:
+                        json_body["api_key"] = ai_key
+                    resp = requests.post(f"{API_BASE}/upload/url", json=json_body, headers=headers, timeout=120)
+
+                if resp.status_code == 200:
+                    extracted = resp.json()
+                    st.session_state["_parsed_data"] = extracted
+                    st.success("Fields extracted successfully!")
+                else:
+                    detail = resp.json().get("detail", resp.text) if resp.headers.get("content-type", "").startswith("application/json") else resp.text
+                    st.error(f"Extraction failed: {detail}")
+            except requests.exceptions.RequestException as exc:
+                st.error(f"Request error: {exc}")
+
+    # --- Preview & Load ---
+    if "_parsed_data" in st.session_state:
+        parsed = st.session_state["_parsed_data"]
+
+        st.markdown("### Extracted Fields Preview")
+
+        # Show raw text preview
+        if "_raw_text_preview" in parsed:
+            with st.expander("📜 Raw Text Preview (first 2000 chars)"):
+                st.text(parsed["_raw_text_preview"])
+
+        # Identification
+        ident = parsed.get("identification", {})
+        if any(ident.values()):
+            with st.expander("🏷️ Identification", expanded=True):
+                c1, c2 = st.columns(2)
+                with c1:
+                    st.markdown(f"**Title:** {ident.get('title', '')}")
+                    st.markdown(f"**Protocol ID:** {ident.get('protocol_id', '')}")
+                    st.markdown(f"**Phase:** {ident.get('phase', '')}")
+                    st.markdown(f"**Sponsor:** {ident.get('sponsor', '')}")
+                with c2:
+                    st.markdown(f"**Short Title:** {ident.get('short_title', '')}")
+                    st.markdown(f"**Version:** {ident.get('version', '')}")
+                    st.markdown(f"**Indication:** {ident.get('indication', '')}")
+                    st.markdown(f"**Study Type:** {ident.get('study_type', '')}")
+
+        # Design
+        design = parsed.get("design", {})
+        if any(str(v) for v in design.values() if v):
+            with st.expander("🔬 Study Design"):
+                c1, c2 = st.columns(2)
+                with c1:
+                    st.markdown(f"**Randomization:** {design.get('randomization', '')}")
+                    st.markdown(f"**Blinding:** {design.get('blinding', '')}")
+                with c2:
+                    st.markdown(f"**Arms:** {design.get('number_of_arms', '')}")
+                    st.markdown(f"**Allocation:** {design.get('allocation_ratio', '')}")
+
+        # Population
+        pop = parsed.get("population", {})
+        if any(str(v) for v in pop.values() if v):
+            with st.expander("👥 Population"):
+                st.markdown(f"**Description:** {pop.get('target_population_description', '')}")
+                st.markdown(f"**Age:** {pop.get('min_age', '')} – {pop.get('max_age', '')} years")
+                st.markdown(f"**Sample Size:** {pop.get('target_sample_size', '')}")
+                criteria = pop.get("criteria", [])
+                if criteria:
+                    import pandas as pd
+                    st.dataframe(pd.DataFrame(criteria), width="stretch")
+
+        # Objectives
+        oe = parsed.get("objectives_and_endpoints", {})
+        objs = oe.get("objectives", [])
+        eps = oe.get("endpoints", [])
+        if objs or eps:
+            with st.expander("🎯 Objectives & Endpoints"):
+                if objs:
+                    st.markdown("**Objectives:**")
+                    for o in objs:
+                        st.markdown(f"- *{o.get('type', '')}*: {o.get('description', '')}")
+                if eps:
+                    st.markdown("**Endpoints:**")
+                    for e in eps:
+                        st.markdown(f"- *{e.get('type', '')}*: {e.get('description', '')}")
+
+        # Interventions
+        intv = parsed.get("interventions", [])
+        if intv:
+            with st.expander("💊 Interventions"):
+                for it in intv:
+                    st.markdown(f"**{it.get('name', 'N/A')}** — {it.get('type', '')} | Dose: {it.get('dose', '')} | Route: {it.get('route', '')}")
+
+        # Rationale
+        rat = parsed.get("rationale", {})
+        if any(rat.values()):
+            with st.expander("📖 Rationale"):
+                for k, v in rat.items():
+                    if v:
+                        st.markdown(f"**{k.replace('_', ' ').title()}:** {v}")
+
+        # Statistics
+        stats = parsed.get("statistical_considerations", {})
+        if any(str(v) for v in stats.values() if v):
+            with st.expander("📊 Statistical Considerations"):
+                st.markdown(f"**Primary Analysis:** {stats.get('primary_analysis_method', '')}")
+                st.markdown(f"**α:** {stats.get('significance_level', '')} | **Power:** {stats.get('power', '')}")
+
+        # Safety
+        safety = parsed.get("safety", {})
+        if any(str(v) for v in safety.values() if v):
+            with st.expander("🛡️ Safety"):
+                st.markdown(f"**AE Reporting:** {safety.get('adverse_event_reporting', '')}")
+                st.markdown(f"**DSMB:** {'Yes' if safety.get('data_safety_monitoring_board') else 'No'}")
+
+        st.markdown("---")
+
+        # Load into builder
+        if st.button("✅ Load into Protocol Builder", type="primary", width="stretch"):
+            cleaned = {k: v for k, v in parsed.items() if not k.startswith("_")}
+            st.session_state.study_data = cleaned
+
+            # Sync list-based session vars used by builder steps
+            oe_data = cleaned.get("objectives_and_endpoints", {})
+            st.session_state["objectives_list"] = oe_data.get("objectives", [])
+            st.session_state["endpoints_list"] = oe_data.get("endpoints", [])
+            st.session_state["criteria_list"] = cleaned.get("population", {}).get("criteria", [])
+            st.session_state["interventions_list"] = cleaned.get("interventions", [])
+            design_data = cleaned.get("design", {})
+            st.session_state["arms_list"] = design_data.get("arms", [])
+            st.session_state["epochs_list"] = design_data.get("epochs", [])
+            st.session_state["cells_list"] = design_data.get("study_cells", [])
+
+            # Clear parsed cache
+            del st.session_state["_parsed_data"]
+
+            st.session_state.page = "protocol"
+            st.session_state.step = 0
+            st.success("Fields loaded into Protocol Builder! Redirecting…")
+            st.rerun()
+
+
 # ── Router ────────────────────────────────────────────────────────────────────
 
 STEP_HANDLERS = [
@@ -2651,6 +2866,8 @@ else:
         show_compare()
     elif page == "reviews":
         show_reviews()
+    elif page == "upload":
+        show_upload_parse()
     else:
         # Protocol Builder
         st.markdown("""
